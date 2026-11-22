@@ -225,6 +225,14 @@ internal object BackupValidation {
             require(chats[r.text("chatId")]?.text("roleId")==r.text("roleId"))
             ScheduledMessages.validate(ScheduledMessage(r.text("id"),r.text("roleId"),r.text("spaceId"),r.text("chatId"),r.text("configId"),r.number("configVersion"),r.number("dueAt"),r.text("mode"),r.text("content"),r.text("state"),r.text("assistantId"),r.text("errorCode"),r.number("notificationSent")!=0L,r.number("createdAt"),r.number("finishedAt")))
         }
+        s.rows("role_card_meta").forEach {r->
+            scope(r);positive(r,"version");require(r.number("importedAt")>=0)
+            require(r.text("spec") in setOf("v1","v2","v3"))
+            val json=r.text("rawJson")
+            require(json.toByteArray(Charsets.UTF_8).size<=com.ai.assistance.operit.data.model.CharacterCards.MAX_BYTES)
+            StrictJson(json).validate();require(JSONObject(json).has("name"))
+        }
+        require(s.rows("role_card_meta").map {it.text("roleId")}.distinct().size==s.rows("role_card_meta").size)
         val payloadMessageIds=listOf("message_attachments","message_materials","message_stickers","message_voices").map {table->s.rows(table).map {it.text("messageId")}.toSet()}
         require(payloadMessageIds.indices.none {a->payloadMessageIds.indices.any {b->a<b&&payloadMessageIds[a].intersect(payloadMessageIds[b]).isNotEmpty()}})
         imageConfigs.values.forEach {r->

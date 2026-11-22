@@ -1,10 +1,17 @@
 package com.ai.assistance.operit.data.model
 
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** 导入卡的无损原始数据；拍平 prompt 是运行时接口，这张表是导出与 V3 字段的唯一事实来源。 */
+@Entity(tableName="role_card_meta",indices=[Index(value=["roleId","spaceId"])])
+data class RoleCardMeta(@PrimaryKey val roleId:String,val spaceId:String,val spec:String,val rawJson:String,val version:Long=1,val importedAt:Long)
 
 data class CharacterCardLore(val title:String,val content:String,val keywords:List<String>,val priority:Int)
 

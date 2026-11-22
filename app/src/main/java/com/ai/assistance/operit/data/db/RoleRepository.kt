@@ -45,12 +45,15 @@ class RoleRepository(private val db: AppDatabase,private val homeClock:()->Long=
             Worldbook.validate(entry.title,entry.content,trigger,keywords,entry.priority)
             db.worldbook().insert(listOf(WorldbookEntry(UUID.randomUUID().toString(),role.id,role.spaceId,null,entry.title,entry.content,trigger,keywords,false,entry.priority)))
         }
+        // 无损保存原始卡数据；拍平 prompt 保持既有运行时接口，导出与 V3 字段以这张表为准。
+        db.roleCards().save(RoleCardMeta(role.id,role.spaceId,card.spec,card.rawJson,1L,System.currentTimeMillis()))
         HomeRepository(db,homeClock).join(role.scope())
         role
     }
     suspend fun copyRole(scope: RoleAccessScope): RoleEntity = db.withTransaction {        val role=requireRole(scope)
         val copy=RoleEntity(UUID.randomUUID().toString(),role.name,role.prompt,openingMessage=role.openingMessage,defaultConfigId=role.defaultConfigId,replyStyle=role.replyStyle,conversationMode=role.conversationMode)
         db.dao().saveRole(copy)
+        db.roleCards().read(scope.roleId,scope.spaceId)?.let {db.roleCards().save(it.copy(roleId=copy.id,spaceId=copy.spaceId,version=it.version+1,importedAt=System.currentTimeMillis()))}
         HomeRepository(db,homeClock).join(copy.scope())
         copy
     }
@@ -95,6 +98,7 @@ class RoleRepository(private val db: AppDatabase,private val homeClock:()->Long=
         db.proactive().deleteRoleRequests(scope.roleId,scope.spaceId)
         db.relationships().deleteRole(scope.roleId,scope.spaceId)
         db.worldbook().deleteRole(scope.roleId,scope.spaceId)
+        db.roleCards().deleteRole(scope.roleId,scope.spaceId)
         db.memories().deleteRole(scope.roleId,scope.spaceId)
         db.diaries().deleteRole(scope.roleId,scope.spaceId)
         db.environment().deleteRole(scope.roleId,scope.spaceId)

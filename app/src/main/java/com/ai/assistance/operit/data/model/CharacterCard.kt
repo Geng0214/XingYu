@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Entity(tableName="role_card_meta",indices=[Index(value=["roleId","spaceId"])])
 data class RoleCardMeta(@PrimaryKey val roleId:String,val spaceId:String,val spec:String,val rawJson:String,val version:Long=1,val importedAt:Long)
 
-data class CharacterCardLore(val title:String,val content:String,val keywords:List<String>,val priority:Int)
+data class CharacterCardLore(val title:String,val content:String,val keywords:List<String>,val priority:Int,val extensions:String="{}")
 
 data class CharacterCard(
     val name:String,
@@ -117,7 +117,14 @@ object CharacterCards {
             if(keywords.any {it.length>MAX_KEYWORD})return CharacterCardResult.Rejected("世界书第 ${i+1} 条有关键词超过 $MAX_KEYWORD 字")
             val rawTitle=entry.optString("name").trim().ifEmpty {entry.optString("comment").trim()}
             val title=if(rawTitle.length in 1..80)rawTitle else content.take(20)
-            lore+=CharacterCardLore(title,content,keywords,entry.optInt("insertion_order",50).coerceIn(0,100))
+            // 规则字段统一并入 extensions（V2 在 extensions 内，V3 部分字段在条目级，条目级优先）；超限拒绝不截断。
+            val rules=org.json.JSONObject()
+            entry.optJSONObject("extensions")?.let {base->base.keys().forEach {k->rules.put(k,base.get(k))}}
+            listOf("secondary_keys","selective","use_regex","case_sensitive","constant","position","depth","role","selectiveLogic","probability","useProbability","prevent_recursion","exclude_recursion")
+                .forEach {k->if(entry.has(k))rules.put(k,entry.get(k))}
+            val extensions=rules.toString()
+            if(extensions.toByteArray(Charsets.UTF_8).size>WorldbookRules.MAX_JSON)return CharacterCardResult.Rejected("世界书第 ${i+1} 条规则超出 ${WorldbookRules.MAX_JSON} 字节上限")
+            lore+=CharacterCardLore(title,content,keywords,entry.optInt("insertion_order",50).coerceIn(0,100),extensions)
         }
         val ignored=root.keys().asSequence().count {it !in rootFields}
         return CharacterCardResult.Success(CharacterCard(name,prompt,opening,lore,ignored,alternates,specVersion,

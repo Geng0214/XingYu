@@ -18,8 +18,8 @@ class WorldbookTest {
     }
     private val role=RoleEntity("a","角色","基础人设",spaceId="space-a",replyStyle="paragraph")
     private val chat=ChatEntity("chat-a",role.id,"model","会话",0)
-    private fun entry(id:String="one",trigger:String="always",keys:String="",content:String="合成世界设定",priority:Int=50,enabled:Boolean=true,chatId:String?=null)=
-        WorldbookEntry(id,role.id,role.spaceId,chatId,"设定 $id",content,trigger,keys,enabled,priority)
+    private fun entry(id:String="one",trigger:String="always",keys:String="",content:String="合成世界设定",priority:Int=50,enabled:Boolean=true,chatId:String?=null,extensions:String="{}")=
+        WorldbookEntry(id,role.id,role.spaceId,chatId,"设定 $id",content,trigger,keys,enabled,priority,extensions=extensions)
     private fun resolve(entries:List<WorldbookEntry>,text:String="你好",history:List<MessageEntity> = emptyList())=
         RequestContext.resolve(role.scope(),role,chat,history,text,entries)
     private fun rejected(code:String,block:()->Unit){try{block();fail("Expected $code")}catch(e:ChatFailure){assertEquals(code,e.code)}}
@@ -46,20 +46,35 @@ class WorldbookTest {
         assertEquals("no_match",resolve(listOf(lore),history=old).worldbook.decisions.single().reason)
         assertEquals("included",resolve(listOf(lore),history=old+pair(5,"咖啡","好")).worldbook.decisions.single().reason)
         assertEquals("no_match",resolve(listOf(lore),history=old+pair(5,"咖啡","",MessageState.CANCELLED)).worldbook.decisions.single().reason)
-        val nonRecursive=listOf(entry("first",content="咖啡"),lore.copy(id="second"))
-        assertEquals("no_match",resolve(nonRecursive).worldbook.decisions.single {it.id=="second"}.reason)
+        val nonRecursive=listOf(entry("first",content="咖啡"),lore.copy(id="second",extensions="""{"exclude_recursion":true}"""))
+        assertEquals("recursion",resolve(nonRecursive).worldbook.decisions.single {it.id=="second"}.reason)
+    }
+    @Test fun recursionActivatesChainedEntriesAndHonorsGuards() {
+        val chain=listOf(
+            entry("seed",content="咖啡"),
+            entry("mid",trigger="keywords",keys="咖啡",content="茶"),
+            entry("leaf",trigger="keywords",keys="茶",content="叶子",extensions="""{"exclude_recursion":true}"""),
+            entry("reachable",trigger="keywords",keys="茶",content="可达"),
+            entry("stop",trigger="keywords",keys="茶",content="奶茶",extensions="""{"prevent_recursion":true}"""),
+            entry("blocked",trigger="keywords",keys="奶茶",content="被阻断"))
+        val selected=resolve(chain).worldbook
+        assertEquals("included",selected.decisions.single {it.id=="seed"}.reason)
+        assertEquals("included",selected.decisions.single {it.id=="mid"}.reason)
+        assertEquals("recursion",selected.decisions.single {it.id=="leaf"}.reason)
+        assertEquals("included",selected.decisions.single {it.id=="reachable"}.reason)
+        assertEquals("included",selected.decisions.single {it.id=="stop"}.reason)
+        assertEquals("no_match",selected.decisions.single {it.id=="blocked"}.reason)
     }
     @Test fun scopeDisabledBudgetAndPriorityDecisionsMatchActualSystemPrompt() {
-        val entries=listOf(entry("large",content="长".repeat(3900),priority=99),entry("budget",content="满".repeat(100),priority=98),
+        val entries=listOf(entry("large",content="x".repeat(6000),priority=1),entry("budget",content="满".repeat(2200),priority=2),
             entry("small",content="小"),entry("off",enabled=false),entry("other",chatId="other"))
         val result=resolve(entries);val selected=result.worldbook
         assertEquals("included",selected.decisions.single {it.id=="large"}.reason)
         assertEquals("budget",selected.decisions.single {it.id=="budget"}.reason)
         assertEquals("disabled",selected.decisions.single {it.id=="off"}.reason)
         assertEquals("other_chat",selected.decisions.single {it.id=="other"}.reason)
-        assertTrue(selected.characters<=Worldbook.BUDGET)
-        assertEquals(selected.instruction.length,selected.characters)
-        assertEquals(selected.characters,selected.decisions.sumOf {it.characters})
+        assertTrue(selected.usedTokens<=Worldbook.BUDGET)
+        assertEquals(selected.usedTokens,selected.decisions.filter {it.reason=="included"}.sumOf {it.tokens})
         assertEquals(RequestContext.systemPrompt(role)+selected.instruction,result.turns.first().content)
         assertEquals(selected,resolve(entries.reversed()).worldbook)
         assertEquals("included",resolve(listOf(entry(chatId=chat.id))).worldbook.decisions.single().reason)
@@ -69,7 +84,7 @@ class WorldbookTest {
         val history=(0..4).flatMap {i->listOf(
             MessageEntity("u$i",chat.id,"r$i","user","文".repeat(6000),MessageState.COMPLETE,i*2L),
             MessageEntity("a$i",chat.id,"r$i","assistant","答".repeat(6000),MessageState.COMPLETE,i*2L+1))}
-        rejected("CONTEXT_LIMIT"){resolve(listOf(entry(content="设".repeat(3900))),"新".repeat(1000),history)}
+        rejected("CONTEXT_LIMIT"){resolve(listOf(entry(content="x".repeat(3900))),"新".repeat(1000),history)}
     }
     @Test fun frozenResolutionSurvivesTwentyEditDisableAndRetryRounds() {
         repeat(20) {i->
@@ -111,5 +126,51 @@ class WorldbookTest {
         invalid{Worldbook.validate("名字","正文","always","x",101)}
         invalid{Worldbook.validate("名字","文".repeat(4001),"always","",0)}
         invalid{Worldbook.validate("名字","\uD83D","always","",0)}
+    }
+    @Test fun positionsSplitBeforeAndAfterWithDepthTurns() {
+        val entries=listOf(
+            entry("pre",content="前置设定",extensions="""{"position":0}"""),
+            entry("post",content="后置设定"),
+            entry("deep",content="深度注入",extensions="""{"position":4,"depth":2,"role":"user"}"""),
+            entry("deepSys",content="系统深度",extensions="""{"position":4,"depth":2,"role":"system"}"""),
+            entry("anTop",content="作者注释",extensions="""{"position":2}"""))
+        val result=resolve(entries);val selected=result.worldbook
+        assertTrue(selected.beforeInstruction.contains("前置设定")&&!selected.beforeInstruction.contains("后置设定"))
+        assertTrue(selected.afterInstruction.contains("后置设定")&&selected.afterInstruction.contains("作者注释"))
+        val system=result.systemInstruction
+        assertTrue(system.indexOf("前置设定")<system.indexOf("基础人设")&&system.indexOf("基础人设")<system.indexOf("后置设定"))
+        val turns=result.turns
+        assertEquals(4,turns.size)
+        assertEquals("system",turns[1].role);assertTrue(turns[1].content.contains("系统深度"))
+        assertEquals("user",turns[2].role);assertTrue(turns[2].content.contains("深度注入"))
+        assertEquals("user",turns[3].role);assertTrue(turns[3].content.contains("你好"))
+    }
+    @Test fun selectiveLogicAndProbabilityGateActivation() {
+        fun rules(logic:Int)=entry("sec",trigger="keywords",keys="主词",content="次要",
+            extensions="""{"secondary_keys":["次A","次B"],"selective":true,"selectiveLogic":$logic}""")
+        assertEquals("included",resolve(listOf(rules(0)),"主词 次A").worldbook.decisions.single().reason)
+        assertEquals("no_match",resolve(listOf(rules(0)),"主词").worldbook.decisions.single().reason)
+        assertEquals("included",resolve(listOf(rules(1)),"主词").worldbook.decisions.single().reason)
+        assertEquals("no_match",resolve(listOf(rules(1)),"主词 次A 次B").worldbook.decisions.single().reason)
+        assertEquals("no_match",resolve(listOf(rules(2)),"主词 次A").worldbook.decisions.single().reason)
+        assertEquals("included",resolve(listOf(rules(3)),"主词 次A 次B").worldbook.decisions.single().reason)
+        assertEquals("included",resolve(listOf(entry("p",trigger="keywords",keys="词",content="命中",extensions="""{"probability":100,"useProbability":true}""")),"词").worldbook.decisions.single().reason)
+        assertEquals("probability",resolve(listOf(entry("p",trigger="keywords",keys="词",content="未中",extensions="""{"probability":0,"useProbability":true}""")),"词").worldbook.decisions.single().reason)
+    }
+    @Test fun regexKeysAndRuleValidation() {
+        val card=entry("re",trigger="keywords",keys="雨[量夹]+",content="雨季",extensions="""{"use_regex":true}""")
+        assertEquals("included",resolve(listOf(card),"外面在下雨夹雪").worldbook.decisions.single().reason)
+        assertEquals("no_match",resolve(listOf(card),"晴天").worldbook.decisions.single().reason)
+        fun invalid(block:()->Unit){try{block();fail("invalid rules accepted")}catch(_:IllegalArgumentException){}}
+        invalid{Worldbook.validate("名","文","keywords","雨",50,"""{"position":9}""")}
+        rejected("WORLDBOOK_FORMAT"){Worldbook.validate("名","文","keywords","雨",50,"{bad json")}
+        invalid{Worldbook.validate("名","文","keywords","雨[",50,"""{"use_regex":true}""")}
+        rejected("WORLDBOOK_FORMAT"){WorldbookRules.parse("{bad json")}
+    }
+    @Test fun tokenEstimatorCountsCjkAsOneAndAsciiInChunks() {
+        assertEquals(4,Worldbook.tokens("雨季图书"))
+        assertEquals(1,Worldbook.tokens("ab"))
+        assertEquals(2,Worldbook.tokens("abcdx"))
+        assertEquals(3,Worldbook.tokens("雨ab_cd"))
     }
 }

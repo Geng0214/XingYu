@@ -166,6 +166,7 @@ fun errorText(code: String): String = when (code) {
     "CHAT_NOT_EMPTY" -> "当前角色的会话已有消息；酒馆记录只能导入空会话。"
     "CHAT_LOG_EMPTY" -> "当前角色的会话还没有可导出的消息。"
     "NO_CHAT" -> "当前角色还没有会话，请先进入聊天页创建会话。"
+    "WORLDBOOK_FORMAT" -> "世界书条目规则格式异常，已停止读取；请重新导入或编辑该条目。"
     "DIARY_LIMIT" -> "每个角色最多保存 256 篇日记与心事，请整理后再添加。"
     "DIARY_CHANGED" -> "日记已被修改或删除，请重新打开后操作。"
     "DIARY_SOURCE_CHANGED" -> "角色或模型配置已经变化，没有保存草稿。请重新生成。"

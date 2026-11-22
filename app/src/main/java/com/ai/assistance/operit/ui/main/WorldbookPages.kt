@@ -164,8 +164,8 @@ import com.ai.assistance.operit.data.model.*
             OutlinedTextField(text,{if(it.length<=12000)text=it},Modifier.fillMaxWidth(),minLines=3,maxLines=8,label={Text("下一条消息")},enabled=!state.working)
             Button(onClick={val id=chatId;if(id!=null)vm.previewWorldbook(role.scope(),id,text){result=it}},enabled=!state.working&&text.isNotBlank()&&data.chats.any {it.id==chatId},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("计算注入内容")}
             result?.let {resolved->
-                Text("世界书 ${resolved.worldbook.characters}/${Worldbook.BUDGET} 字符",style=MaterialTheme.typography.titleMedium)
-                resolved.worldbook.decisions.forEach {d->Text("${d.title} · "+when(d.reason){"included"->"已选中（${d.characters} 字符）";"disabled"->"已关闭";"other_chat"->"仅用于其他会话";"no_match"->"关键词未命中";"budget"->"超出剩余预算";"raw_mode"->"原味模式不注入";else->d.reason})}
+                Text("世界书 ${resolved.worldbook.usedTokens}/${Worldbook.BUDGET} token（估算）",style=MaterialTheme.typography.titleMedium)
+                resolved.worldbook.decisions.forEach {d->Text("${d.title} · "+when(d.reason){"included"->"已选中（${d.tokens} token）";"disabled"->"已关闭";"other_chat"->"仅用于其他会话";"no_match"->"关键词未命中";"budget"->"超出剩余 token 预算";"raw_mode"->"原味模式不注入";"probability"->"概率未命中";"recursion"->"递归排除";else->d.reason})}
                 if(resolved.worldbook.decisions.isEmpty())Text("此角色还没有条目。")
                 Text("本次完整系统提示词",style=MaterialTheme.typography.titleMedium)
                 Text("角色模式包含人设、用户面具、关系、回复风格及选中条目；原味模式不注入这些内容。会话正文与工具目录不在此展示，设定或历史变化后需要重新计算。",style=MaterialTheme.typography.bodySmall)

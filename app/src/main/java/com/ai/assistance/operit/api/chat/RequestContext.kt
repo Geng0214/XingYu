@@ -57,7 +57,8 @@ object RequestContext {
         val environmentInstruction=environment.instruction.takeIf {it.isNotEmpty()}?.let {"\n\n环境信息（由用户明确开启，只描述请求冻结时的本机时间或已保存天气）：\n$it"}.orEmpty()
         val planner=PlannerRecords.select(scope,plannerEntries,cycleRecords,raw,now)
         val homeInstruction=homeSummary?.takeIf {it.isNotBlank()}?.let {"\n\n家园信息（只读，不要编造未提供的数值或事件）：\n$it"}.orEmpty()
-        val instructions=systemPrompt(role)+relations.instruction+selectedMemories.instruction+worldbook.instruction+environmentInstruction+planner.instruction+homeInstruction
+        // 世界书「前于角色」段放在角色提示之前，「后于角色」段紧随其后，其余指令顺序不变。
+        val instructions=worldbook.beforeInstruction+systemPrompt(role)+worldbook.afterInstruction+relations.instruction+selectedMemories.instruction+environmentInstruction+planner.instruction+homeInstruction
         val completeHistory=history.filter {it.requestId in complete}
         val stickerByMessage=stickers.associateBy {it.messageId}
         val attachmentByMessage=attachments.associateBy {it.messageId}
@@ -66,7 +67,7 @@ object RequestContext {
         val allAttachments=attachments.associateBy {it.messageId}
         val eligibleMaterials=materials.filter {it.requestId in complete}.takeLast(TextMaterials.HISTORY_MATERIALS).associateBy {it.messageId}
         val allMaterials=materials.associateBy {it.messageId}
-        val turns=(if(instructions.isEmpty())emptyList()else listOf(PromptTurn("system",instructions))) + greeting +
+        val baseTurns=(if(instructions.isEmpty())emptyList()else listOf(PromptTurn("system",instructions))) + greeting +
             completeHistory.map {message->
                 val image=eligible[message.id]?.promptImage()
                 val material=eligibleMaterials[message.id]?.promptMaterial()
@@ -80,6 +81,9 @@ object RequestContext {
                 PromptTurn(message.kind,content,listOfNotNull(image,stickerImage),material?.let {listOf(it)}?:emptyList())
             } + PromptTurn("user",listOf(text,currentSticker?.label().orEmpty()).filter {it.isNotEmpty()}.joinToString("\n\n"),
                 listOfNotNull(currentImage,currentSticker?.takeIf {includeVisuals}?.promptImage()),currentMaterial?.let {listOf(it)}?:emptyList())
+        // atDepth 条目按「从末尾数第 depth 条」插入；深度大者先插，逐个折算后索引自然对齐最终列表。
+        val turns=worldbook.depthTurns.sortedByDescending {it.depth}.fold(baseTurns){acc,turn->
+            acc.toMutableList().also {it.add((acc.size-turn.depth).coerceIn(1,acc.size),PromptTurn(turn.role,turn.content))}}
         if(turns.sumOf { it.modelText().length }>64000) throw ChatFailure("CONTEXT_LIMIT")
         if(turns.sumOf {turn->turn.images.sumOf {it.data.size}}>(MessageImages.HISTORY_IMAGES+1)*MessageImages.MAX_STORED)throw ChatFailure("CONTEXT_LIMIT")
         return Resolved(turns,worldbook,relations,selectedMemories,environment,planner)

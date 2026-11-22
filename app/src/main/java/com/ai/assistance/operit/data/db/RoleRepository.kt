@@ -42,8 +42,8 @@ class RoleRepository(private val db: AppDatabase,private val homeClock:()->Long=
         card.lore.forEach {entry->
             val trigger=if(entry.keywords.isEmpty())"always" else "keywords"
             val keywords=entry.keywords.joinToString("\n")
-            Worldbook.validate(entry.title,entry.content,trigger,keywords,entry.priority)
-            db.worldbook().insert(listOf(WorldbookEntry(UUID.randomUUID().toString(),role.id,role.spaceId,null,entry.title,entry.content,trigger,keywords,false,entry.priority)))
+            Worldbook.validate(entry.title,entry.content,trigger,keywords,entry.priority,entry.extensions)
+            db.worldbook().insert(listOf(WorldbookEntry(UUID.randomUUID().toString(),role.id,role.spaceId,null,entry.title,entry.content,trigger,keywords,false,entry.priority,extensions=entry.extensions)))
         }
         // 无损保存原始卡数据；拍平 prompt 保持既有运行时接口，导出与 V3 字段以这张表为准。
         db.roleCards().save(RoleCardMeta(role.id,role.spaceId,card.spec,card.rawJson,1L,System.currentTimeMillis()))

@@ -42,6 +42,13 @@ import java.util.Date
         Text("恢复的扩展及工具授权保持关闭，隐私锁仍按本机设置执行。不含 Key 的备份需要重新填写模型和服务凭据。",style=MaterialTheme.typography.bodyMedium)
         Text("请使用独立长口令并另行保管，遗忘后无法找回。保存位置由系统文件选择器决定；选择云盘会把加密文件交给相应服务。",style=MaterialTheme.typography.bodyMedium)
         Text("可以读取本项目旧版 .cbackup 备份。最多 32 MiB 内容、10 万条记录。未包含手机系统密钥或隐私锁设置。生成中的回复、图片、语音、提炼或游戏回合会先停止，已完成内容仍保存。",style=MaterialTheme.typography.bodySmall)
+        HorizontalDivider()
+        Text("酒馆聊天记录",style=MaterialTheme.typography.titleMedium)
+        Text("把 SillyTavern 导出的 .jsonl 聊天记录导入当前角色（仅限空会话，消息按原时间保存）；或把当前角色的会话导出为酒馆 jsonl。隐私锁打开时需要先解锁。",style=MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick=files.importChatLog,enabled=!state.working,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("导入 .jsonl")}
+            OutlinedButton(onClick=files.exportChatLog,enabled=!state.working,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("导出 .jsonl")}
+        }
     }
 }
 

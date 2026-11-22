@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy(){if(::authentication.isInitialized)authentication.dispose();if(homeEngineDelegate.isInitialized())homeEngine.destroy();super.onDestroy()}
 }
 
-internal data class FileActions(val importRole:()->Unit,val exportRole:()->Unit,val importToolPkg:()->Unit,val importBackup:()->Unit,val exportBackup:()->Unit,val importWorldbook:()->Unit,val exportWorldbook:()->Unit)
+internal data class FileActions(val importRole:()->Unit,val exportRole:()->Unit,val importToolPkg:()->Unit,val importBackup:()->Unit,val exportBackup:()->Unit,val importWorldbook:()->Unit,val exportWorldbook:()->Unit,val importChatLog:()->Unit,val exportChatLog:()->Unit)
 internal val LocalFileActions=staticCompositionLocalOf<FileActions>{error("Missing file picker host")}
 
 @Composable
@@ -145,12 +145,15 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
     val backupExporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->vm.receiveExternalResult{vm.writeBackup(uri)}}
     val worldbookImporter=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->vm.receiveExternalResult{vm.readWorldbookTemplate(uri)}}
     val worldbookExporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->vm.receiveExternalResult{vm.writeWorldbookTemplate(uri)}}
+    val chatLogImporter=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->vm.receiveExternalResult{if(uri!=null)vm.readChatLog(uri)}}
+    val chatLogExporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){uri->vm.receiveExternalResult{if(uri!=null)vm.writeChatLog(uri)}}
     val messageTextExporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(MessageExportFormat.TEXT.mimeType)){uri->vm.receiveExternalResult{vm.writeMessageExport(uri)}}
     val messageMarkdownExporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(MessageExportFormat.MARKDOWN.mimeType)){uri->vm.receiveExternalResult{vm.writeMessageExport(uri)}}
     val diaryExporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")){uri->vm.receiveExternalResult{vm.writeDiaryExport(uri)}}
     val files=FileActions({roleImporter.launch(arrayOf("application/json","text/plain"))},{roleExporter.launch("companion-role.json")},{toolImporter.launch(arrayOf("*/*"))},
         {backupImporter.launch(arrayOf("*/*"))},{backupExporter.launch("companion-${java.time.LocalDate.now()}.cbackup")},
-        {worldbookImporter.launch(arrayOf("application/json","text/plain"))},{worldbookExporter.launch("companion-worldbook.json")})
+        {worldbookImporter.launch(arrayOf("application/json","text/plain"))},{worldbookExporter.launch("companion-worldbook.json")},
+        {chatLogImporter.launch(arrayOf("*/*"))},{chatLogExporter.launch("companion-chat-${java.time.LocalDate.now()}.jsonl")})
     LaunchedEffect(privacy.canAccess,state.ready,state.working){if(privacy.canAccess&&state.ready&&!state.working)vm.privacyOpened()}
     val context=LocalContext.current
     val activity=context as? ComponentActivity
@@ -611,9 +614,10 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
         AlertDialog(onDismissRequest={vm.dismissCharacterCardPreview()},title={Text("导入角色卡")},
             text={Column(Modifier.heightIn(max=440.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Text(card.name,style=MaterialTheme.typography.titleMedium)
-                Text("人设 ${card.prompt.length} 字 · 开场白 ${card.openingMessage.length} 字",style=MaterialTheme.typography.bodySmall)
+                Text("酒馆卡 ${card.spec.uppercase()} · 人设 ${card.prompt.length} 字 · 开场白 ${card.openingMessage.length} 字",style=MaterialTheme.typography.bodySmall)
                 if(card.lore.isNotEmpty())Text("世界书 ${card.lore.size} 条，导入后默认关闭。",style=MaterialTheme.typography.bodySmall)
-                if(card.alternateGreetings.isNotEmpty())Text("已忽略 ${card.alternateGreetings.size} 条备选开场白。",style=MaterialTheme.typography.bodySmall)
+                if(card.alternateGreetings.isNotEmpty())Text("备选开场白 ${card.alternateGreetings.size} 条随卡保存（当前版本使用首条开场白）。",style=MaterialTheme.typography.bodySmall)
+                if(card.postHistory.isNotBlank())Text("历史后指令已随卡保存。",style=MaterialTheme.typography.bodySmall)
                 if(card.ignoredFields>0)Text("已忽略 ${card.ignoredFields} 个未知字段。",style=MaterialTheme.typography.bodySmall)
                 Text("默认聊天模型",style=MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {

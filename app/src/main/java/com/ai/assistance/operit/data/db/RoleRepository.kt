@@ -50,6 +50,35 @@ class RoleRepository(private val db: AppDatabase,private val homeClock:()->Long=
         HomeRepository(db,homeClock).join(role.scope())
         role
     }
+    /** 酒馆 jsonl 导入：只进空会话；同一毫秒的时间戳会按随机 id 排序，逐行钳成严格递增以保持记录顺序。 */
+    suspend fun importChatLog(scope: RoleAccessScope, log: ChatLogFile): Int = db.withTransaction {
+        val role = requireRole(scope)
+        val chat = db.dao().privateChat(scope.roleId, scope.spaceId) ?: throw ChatFailure("NO_CHAT")
+        if(db.dao().history(scope.roleId, scope.spaceId, chat.id).isNotEmpty()) throw ChatFailure("CHAT_NOT_EMPTY")
+        var previous = -1L
+        var requestId = ""
+        var hasUser = false
+        val rows = log.messages.map { message ->
+            val stamp = maxOf(message.createdAt, previous + 1)
+            previous = stamp
+            if(message.isUser) { requestId = UUID.randomUUID().toString(); hasUser = true } else if(!hasUser) requestId = UUID.randomUUID().toString()
+            MessageEntity(UUID.randomUUID().toString(), chat.id, requestId, if(message.isUser) "user" else "assistant", message.text,
+                MessageState.COMPLETE, stamp, bubbleStyle = if(message.isUser) "paragraph" else role.effectiveReplyStyle())
+        }
+        db.dao().insertMessages(rows)
+        rows.size
+    }
+
+    suspend fun exportChatLog(scope: RoleAccessScope): ByteArray = db.withTransaction {
+        val role = requireRole(scope)
+        val chat = db.dao().privateChat(scope.roleId, scope.spaceId) ?: throw ChatFailure("NO_CHAT")
+        val history = db.dao().history(scope.roleId, scope.spaceId, chat.id).filter { it.state == MessageState.COMPLETE && it.content.isNotBlank() }
+        val opening = if(chat.openingMessage.isBlank()) emptyList() else listOf(ChatLogMessage(role.name, false, chat.openingMessage, chat.createdAt, emptyList()))
+        val messages = opening + history.map { ChatLogMessage(if(it.kind == "user") role.selfName() else role.name, it.kind == "user", it.content, it.createdAt, emptyList()) }
+        if(messages.isEmpty()) throw ChatFailure("CHAT_LOG_EMPTY")
+        ChatLogs.serialize(ChatLogFile(role.selfName(), role.name, messages), chat.createdAt)
+    }
+
     suspend fun copyRole(scope: RoleAccessScope): RoleEntity = db.withTransaction {        val role=requireRole(scope)
         val copy=RoleEntity(UUID.randomUUID().toString(),role.name,role.prompt,openingMessage=role.openingMessage,defaultConfigId=role.defaultConfigId,replyStyle=role.replyStyle,conversationMode=role.conversationMode)
         db.dao().saveRole(copy)

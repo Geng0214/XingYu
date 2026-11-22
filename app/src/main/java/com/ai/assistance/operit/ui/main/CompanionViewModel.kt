@@ -1391,6 +1391,26 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.Main){saved(role)}
         notices.send("已导入角色卡；世界书条目默认关闭，可在角色里逐条启用。")
     }
+    fun readChatLog(uri: Uri) = action {
+        val scope=state.value.scope ?: throw ChatFailure("NO_ROLE")
+        val bytes=try {
+            getApplication<Application>().contentResolver.openInputStream(uri)?.use {it.readBytes()} ?: throw ChatFailure("FILE")
+        } catch(e:ChatFailure){throw e} catch(_:Exception){throw ChatFailure("CHAT_LOG_FORMAT")}
+        val log=when(val result=ChatLogs.parse(bytes)) {
+            is ChatLogResult.Success->result.file
+            is ChatLogResult.Rejected->{notices.send(result.reason);return@action}
+        }
+        val count=repository.importChatLog(scope,log)
+        notices.send("已导入 $count 条消息到当前角色的会话。")
+    }
+    fun writeChatLog(uri: Uri) = action {
+        val scope=state.value.scope ?: throw ChatFailure("NO_ROLE")
+        val permit=privacy.permit()
+        val bytes=repository.exportChatLog(scope)
+        try {getApplication<Application>().contentResolver.openOutputStream(uri,"wt")?.use {privacy.requirePermit(permit);it.write(bytes)}?:throw ChatFailure("FILE")}
+        catch(e:ChatFailure){throw e} catch(_:Exception){throw ChatFailure("FILE")}
+        notices.send("已导出当前角色的聊天记录。")
+    }
     fun readCompanionTheme(uri: Uri?) {
         if(uri==null)return
         action {

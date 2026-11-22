@@ -233,6 +233,13 @@ internal object BackupValidation {
             StrictJson(json).validate();require(JSONObject(json).has("name"))
         }
         require(s.rows("role_card_meta").map {it.text("roleId")}.distinct().size==s.rows("role_card_meta").size)
+        s.rows("regex_scripts").forEach {r->
+            scope(r);bool(r,"disabled");positive(r,"version")
+            require(r["chatId"]==null||chats[r["chatId"]]?.text("roleId")==r.text("roleId"))
+            require(r.number("sort") in 0..1000)
+            com.ai.assistance.operit.data.model.RegexScripts.validate(r.text("name"),r.text("findRegex"),r.text("replaceText"),r.text("placement"),r.number("sort").toInt(),r["chatId"] as String?)
+        }
+        s.rows("regex_scripts").groupBy {it.text("roleId")}.values.forEach {require(it.size<=com.ai.assistance.operit.data.model.RegexScripts.MAX_ENTRIES)}
         val payloadMessageIds=listOf("message_attachments","message_materials","message_stickers","message_voices").map {table->s.rows(table).map {it.text("messageId")}.toSet()}
         require(payloadMessageIds.indices.none {a->payloadMessageIds.indices.any {b->a<b&&payloadMessageIds[a].intersect(payloadMessageIds[b]).isNotEmpty()}})
         imageConfigs.values.forEach {r->
@@ -392,7 +399,7 @@ internal object BackupRemap {
             val changes=mutableMapOf<String,Any?>()
             r.table.columns.forEach {c->val value=r[c.name]
                 val domain=when(c.name){
-                    "id"->when(r.table.name){"home_world"->null;"play_sessions"->"play_activity";"group_members"->"group_member";"group_messages"->"group_message";"roles"->"role";"chats"->"chat";"messages"->"message";"model_configs"->"config";"image_generation_configs"->"image_config";"generated_images"->"generated_image";"music_tracks"->"music_track";"bilibili_watches"->"bilibili_watch";"music_sessions"->"music_session";"shared_activities"->"shared_activity";"speech_service_configs"->"speech_config";"reading_documents"->"reading_document";"mcp_extensions"->"extension";"worldbook_entries"->"worldbook";"relationship_entries"->"relationship";"memory_entries"->"memory";"diary_entries"->"diary";"planner_entries"->"planner";"cycle_records"->"cycle";"sticker_assets"->"sticker";"scheduled_messages"->"scheduled_message";else->error("Unknown ID")}
+                    "id"->when(r.table.name){"home_world"->null;"play_sessions"->"play_activity";"group_members"->"group_member";"group_messages"->"group_message";"roles"->"role";"chats"->"chat";"messages"->"message";"model_configs"->"config";"image_generation_configs"->"image_config";"generated_images"->"generated_image";"music_tracks"->"music_track";"bilibili_watches"->"bilibili_watch";"music_sessions"->"music_session";"shared_activities"->"shared_activity";"speech_service_configs"->"speech_config";"reading_documents"->"reading_document";"mcp_extensions"->"extension";"worldbook_entries"->"worldbook";"relationship_entries"->"relationship";"memory_entries"->"memory";"diary_entries"->"diary";"planner_entries"->"planner";"cycle_records"->"cycle";"sticker_assets"->"sticker";"scheduled_messages"->"scheduled_message";"regex_scripts"->"regex_script";else->error("Unknown ID")}
                     "commandId"->"home_command";"activityId"->"play_activity";"trackId"->"music_track";"readingDocumentId"->"reading_document";"roleId"->"role";"spaceId"->if(r.table.name.startsWith("group_"))"group_space"else "space";"groupId"->"group";"roleSpaceId"->"space";"participantId"->"group_member";"userId"->"group_message";"chatId","sourceChatId"->"chat";"configId"->if(r.table.name=="generated_images")"image_config" else "config";"defaultConfigId"->"config"
                     "assistantId","messageId","sourceUserMessageId","sourceAssistantMessageId"->when {r.table.name.startsWith("play_")->"play_assistant";r.table.name.startsWith("group_")->"group_message";else->"message"};"requestId","sourceRequestId"->when {r.table.name.startsWith("play_")->"play_request";r.table.name.startsWith("group_")->"group_request";else->"request"};"replacedById"->"memory";"extensionId"->"extension";else->null
                 }

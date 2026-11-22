@@ -83,6 +83,7 @@ class RoleRepository(private val db: AppDatabase,private val homeClock:()->Long=
         val copy=RoleEntity(UUID.randomUUID().toString(),role.name,role.prompt,openingMessage=role.openingMessage,defaultConfigId=role.defaultConfigId,replyStyle=role.replyStyle,conversationMode=role.conversationMode)
         db.dao().saveRole(copy)
         db.roleCards().read(scope.roleId,scope.spaceId)?.let {db.roleCards().save(it.copy(roleId=copy.id,spaceId=copy.spaceId,version=it.version+1,importedAt=System.currentTimeMillis()))}
+        db.regex().read(scope.roleId,scope.spaceId).forEach {db.regex().save(it.copy(id=UUID.randomUUID().toString(),roleId=copy.id,spaceId=copy.spaceId,version=it.version+1))}
         HomeRepository(db,homeClock).join(copy.scope())
         copy
     }
@@ -128,6 +129,7 @@ class RoleRepository(private val db: AppDatabase,private val homeClock:()->Long=
         db.relationships().deleteRole(scope.roleId,scope.spaceId)
         db.worldbook().deleteRole(scope.roleId,scope.spaceId)
         db.roleCards().deleteRole(scope.roleId,scope.spaceId)
+        db.regex().deleteRole(scope.roleId,scope.spaceId)
         db.memories().deleteRole(scope.roleId,scope.spaceId)
         db.diaries().deleteRole(scope.roleId,scope.spaceId)
         db.environment().deleteRole(scope.roleId,scope.spaceId)

@@ -57,6 +57,9 @@ class RoomRequestStore(private val db: AppDatabase) : RequestStore {
     }
     private suspend fun preparePayload(scope:RoleAccessScope,chatId:String,text:String,image:PromptImage?,material:PromptMaterial?,sticker:PromptSticker?,voice:PromptVoice?,quote:MessageQuoteSnapshot?,requestId:String):RequestSnapshot {
         require((text.isNotBlank()||image!=null||material!=null||sticker!=null||voice!=null) && text.length <= 12000)
+        // 酒馆正则脚本：用户输入先经脚本替换再入库，存储/展示/提示三者一致；替换后超长拒绝不截断。
+        val text=RegexScripts.apply(text,db.regex().read(scope.roleId,scope.spaceId),"user_input")
+        require(text.length<=12000)
         require(listOfNotNull(image,material,sticker,voice).size<=1)
         val frozenImage=image?.let {PromptImage(it.mimeType,it.width,it.height,it.sha256,it.data.copyOf()).also(PromptImage::validate)}
         val frozenMaterial=material?.copy()?.also(PromptMaterial::validate)
@@ -115,6 +118,8 @@ class RoomRequestStore(private val db: AppDatabase) : RequestStore {
     }
     override suspend fun complete(snapshot:RequestSnapshot,text:String,state:MessageState,error:String,first:Long,elapsed:Long)=db.withTransaction {
         GroupConversations.requirePrivate(snapshot)
+        // 酒馆正则脚本：AI 输出在入库前替换，气泡展示与后续提示保持一致。
+        val text=RegexScripts.apply(text,db.regex().read(snapshot.scope.roleId,snapshot.scope.spaceId),"ai_output")
         // Store the same paragraph boundaries shown by chat bubbles so selection and actions target one visible message.
         val paragraphs=if(state==MessageState.COMPLETE&&snapshot.role.effectiveReplyStyle()=="short")MessageParagraphs.split(text) else emptyList()
         val storedText=paragraphs.firstOrNull()?:text

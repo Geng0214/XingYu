@@ -4,7 +4,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $taskRepo=Split-Path $PSScriptRoot -Parent
-$taskApk=Join-Path $taskRepo 'output/local-companion-0.41.0.apk'
+$taskApk=Join-Path $taskRepo 'output/local-companion-0.42.0.apk'
 $taskAdb=Join-Path $SdkRoot 'platform-tools/adb.exe'
 $taskAapt=Join-Path $SdkRoot 'build-tools/36.0.0/aapt2.exe'
 foreach($path in @($taskApk,$taskAdb,$taskAapt)) {

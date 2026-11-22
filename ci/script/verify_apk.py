@@ -3,8 +3,8 @@ import argparse,hashlib,json,pathlib,re,struct,subprocess,zipfile,xml.etree.Elem
 repo=pathlib.Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('apk',nargs='?',type=pathlib.Path,default=repo/'build/app/outputs/apk/release/app-release.apk')
-parser.add_argument('--version-code',default='42')
-parser.add_argument('--version-name',default='0.41.0')
+parser.add_argument('--version-code',default='43')
+parser.add_argument('--version-name',default='0.42.0')
 parser.add_argument('--app-name',default='星语')
 parser.add_argument('--stage',default='E18_RAIN_HOME')
 parser.add_argument('--report',default='apk-audit.json')

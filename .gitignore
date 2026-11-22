@@ -10,7 +10,7 @@
 /.vscode/
 /.local/
 /.local-*.png
-/.workbuddy-ai/
+/.workbuddy/
 /local.properties
 *.jks
 *.keystore

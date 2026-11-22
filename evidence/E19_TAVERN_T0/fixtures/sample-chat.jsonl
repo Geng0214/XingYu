@@ -1,0 +1,4 @@
+{"user_name":"旅人","character_name":"林间图书管理员","create_date":"2026-11-22T15@04@2396020"}
+{"name":"林间图书管理员","is_user":false,"is_system":false,"send_date":"2026-11-22T15@04@2396020","create_date":"2026-11-22T15@04@2396020","mes":"*她从书架后探出头*「欢迎，今天雨很大，要烘烘伞再走吗？」","swipes":[],"swipe_id":0}
+{"name":"旅人","is_user":true,"is_system":false,"send_date":"2026-11-22T15@05@0123456","create_date":"2026-11-22T15@05@0123456","mes":"有关于雨的诗吗？"}
+{"name":"林间图书管理员","is_user":false,"is_system":false,"send_date":"2026-11-22T15@05@4444444","create_date":"2026-11-22T15@05@4444444","mes":"「听雨」那本在三排左侧，我陪你去找。*她放下笔*","swipes":["「听雨」那本在三排左侧，我陪你去找。*她放下笔*"],"swipe_id":0}

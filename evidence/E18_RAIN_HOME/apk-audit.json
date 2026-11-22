@@ -1,9 +1,9 @@
 {
   "apk": "app-release.apk",
   "bytes": 90258961,
-  "sha256": "386cec0602c630b8677e33f4a79cb80a2b6f284ae46e2fca422a59589fe86032",
-  "versionCode": 41,
-  "versionName": "0.40.0",
+  "sha256": "2c9f36491c3d425a85e9f0fe8426e4b6f9482639ac6258c5ac6eac2be99bb0a5",
+  "versionCode": 42,
+  "versionName": "0.41.0",
   "appName": "\u661f\u8bed",
   "appIconArtworkVerified": true,
   "entryCount": 206,
@@ -23,7 +23,7 @@
   "providers": 0,
   "homeEngine": "Godot 4.7.2",
   "homePackSha256": "b40b28ea40f32266d9338d9ef2073efdd7b04679f80599e9de0ceccb352ac265",
-  "binaryManifestSha256": "8d7946be55ccbb2c3d783bbe287bf9bf2609628ad5ef4938b1efd564f1750aa6",
+  "binaryManifestSha256": "0f5c04d638c8c727f34b5df9ae560ed8d3c58c6b1e84abc6c8a3b1dc95b45575",
   "binaryManifestVerifiedWithAapt2": true,
   "forbiddenAssets": [],
   "nativeLibraries": [

@@ -1,14 +1,14 @@
 # E18 雨窗家园：构建、静态核验与设备验收
 
-记录时间：2026-10-24。设备为 MuMu（Android 15，900×1600 / 240dpi）。全部测试在一次性临时 Android 用户中完成，结束后已删除；机主（用户 0）的家园数据仍是格式 3、没有宠物，未被写入。
+记录时间：2026-10-24～10-25。设备为 MuMu（Android 15，900×1600 / 240dpi）。界面与流程测试在一次性临时 Android 用户中完成，结束后已删除；机主（用户 0）已覆盖安装 0.41.0 并打开过家园，其世界因此升到格式 4，并领养了「团子」。
 
-## 最终构建产物
+## 交付构建产物（星语 0.41.0／code42）
 
-- 路径：`build/app/outputs/apk/release/app-release.apk`（构建产物，不是新的交付包；`output/local-companion-0.40.0.apk` 仍是 E17 交付）。
-- 大小：90,258,961 字节。
-- SHA-256：`386cec0602c630b8677e33f4a79cb80a2b6f284ae46e2fca422a59589fe86032`。
-- 应用版本：星语 0.40.0，versionCode 41；E18 未单独提升版本号，正式分发前需决定是否换号。
+- 交付包：`output/local-companion-0.41.0.apk`，90,258,961 字节，SHA-256 `2c9f36491c3d425a85e9f0fe8426e4b6f9482639ac6258c5ac6eac2be99bb0a5`。
+- 构建产物：`build/app/outputs/apk/release/app-release.apk`，与交付包同一份。
+- 应用版本：星语 0.41.0，versionCode 42，包名 `cn.localfirst.companion`，minSdk 26，ARM64。
 - Godot 场景包：`assets/home.pck`，SHA-256 `b40b28ea40f32266d9338d9ef2073efdd7b04679f80599e9de0ceccb352ac265`（院子沿用，未重编）。
+- 设备验收阶段还产出过两个同代码构建：`386cec06…`（0.40.0／code41，含全部界面改动）与更早的 `8a9be846…`（布局矩阵截图取自这一版）。交付版与它们的差异只有版本号和 MCP 超时修复。
 
 ## 已执行
 
@@ -43,6 +43,15 @@
 - 横屏面板盖住顶部 HUD、宽屏动作区被挤到折叠线以下 → 宽屏面板高度改为可视高度减 HUD，并把动作/交接排在默契与当日统计之前。
 - 照顾面板"刚刚："一行直接透出账本原文，出现"TA"占位（"把团子交给 TA 照看。"）→ 统一走手账的角色名还原，设备上复验为"初见照顾了团子：玩耍。"。
 
+## 部署（0.40.0 → 0.41.0 覆盖安装）
+
+1. 交付版构建：`ci/build.ps1 -EvidenceStage E18_RAIN_HOME` → 610 项 JVM（85 个测试类，失败／错误／跳过均为 0）+ `:app:assembleRelease` 成功；`verify_apk.py --stage E18_RAIN_HOME` 对 0.41.0／code42 判定 `PASS`，见 [apk-audit.json](apk-audit.json)。
+2. 构建过程中 `McpSessionTest > redirectNeverReachesCredentialDestination` 再次偶发失败，查明是真缺陷而非抖动：`RemoteMcpSession.guarded` 的协程 `withTimeout(timeoutMs)` 与 Ktor 的 call-context 清理回调竞争，超时以 `CancellationException` 从任务完成处理器抛出，绕过错误映射冒泡到调用方。修法：传输层（OkHttp `callTimeout`、Ktor `HttpTimeout`，均按 `timeoutMs`）先超时，协程超时保护改为 `timeoutMs + 500ms`；并补认引擎超时经 MCP SDK 包装后只剩 `InterruptedIOException` 的形态，否则会被误判成 `PROTOCOL`。修复后 MCP 11 项与全量 610 项均通过。
+3. 用仓库入口 `ci/install.ps1 -Serial 127.0.0.1:16384 -SdkRoot <sdk>` 覆盖安装到 MuMu 机主用户（内部为 `adb install -r`，未卸载、未清空数据）：`dumpsys package` 显示 versionName 0.41.0／versionCode 42；冷启动后原「你好」角色与最近一条消息、日期保留（[13-deployed-0.41.0-owner-chat.png](13-deployed-0.41.0-owner-chat.png)）；脚本确认设备上只有一个 `cn.localfirst.companion` 包。
+4. 机主存档的家园首次打开已执行：旧世界（格式 3）读出"共处第 23 天"与居民「你好」，雨窗与领养卡正常挂载（[14-owner-format3-first-open.png](14-owner-format3-first-open.png)）；点"院子"进入原 Godot 农场，160 家园币、六块菜地、池塘与居民进度全部保留，日志无 FATAL、SQLite 或迁移异常（[15-owner-yard-real-progress.png](15-owner-yard-real-progress.png)）。这份存档从此是格式 4，0.40.0 已无法再打开它。
+5. 机主实例上发现并修掉一个语义缺陷：顶部"共处第 N 天"在领养后改用了宠物的到家天数，23 天会突然变回 1 天。改为始终按世界 `createdAt` 计数，宠物的天数只留在照顾面板（"幼猫，到家第 1 天"）和手账（"到家第 1 天，窗边一直亮着灯。"）里。修复后的构建重新覆盖安装，机主数据复验：HUD 回到"共处第 23 天"、宠物"团子"仍在、四项需求与交接按钮（"让你好照看它"）正常（[16-owner-fixed-day-count.png](16-owner-fixed-day-count.png)、[17-owner-journal-pet-days.png](17-owner-journal-pet-days.png)）。
+6. 交付包因此重出过一次同名版本：0.41.0／code42 从未对外分发，所以没有另起版本号。当前交付哈希 `2c9f36491c3d425a85e9f0fe8426e4b6f9482639ac6258c5ac6eac2be99bb0a5`；上一版 `4afefb98…` 与它只差这一处天数标注。
+
 ## 数据边界
 
 - 宠物写入共享家园 JSON，家园格式 3→4；格式 3 继续可读，下一次写入升级为 4。
@@ -52,6 +61,7 @@
 
 ## 尚未验收
 
+- 机主存档已实测格式 3→4 与院子进度保留，但没有做“升级后回滚到 0.40.0”的验证（设计上就不支持，旧版读不了格式 4）。
 - 横屏 200% 字号需要一次滚动才看到动作区，属于可接受但未再优化的体验点。
 - 未做 TalkBack/无障碍朗读、真实手机（仅模拟器）、性能与电量、暗色/日间主题切换（雨窗本身固定暮色）。
 - 未做在线模型请求：聊天回流摘要只由 JVM 规则测试覆盖，没有观察真实模型如何引用这句话。

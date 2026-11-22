@@ -69,7 +69,7 @@ internal fun ColumnScope.CompanionHomeUi(
         val panelMaxHeight=if(wide)maxHeight-96.dp else maxHeight*.84f
         val journalMaxHeight=if(wide)maxHeight-96.dp else maxHeight*.9f
         RainWindowScene(pet,role?.name,now,Modifier.fillMaxSize().clipToBounds())
-        SceneTopBar(home,pet,role,now,onJournal={panelName=CompanionPanel.JOURNAL.name},onYard=onOpenYard)
+        SceneTopBar(home,role,now,onJournal={panelName=CompanionPanel.JOURNAL.name},onYard=onOpenYard)
         if(role!=null&&panel==null)SceneSpeech(role,pet,preview,now,Modifier.align(Alignment.CenterEnd).padding(end=14.dp).offset(y=(-76).dp))
         if(!homeClockValid(home,now)) {
             Text("请校准手机时间",Modifier.align(Alignment.TopCenter).padding(top=76.dp),color=CompanionSceneColors.rose,style=MaterialTheme.typography.bodySmall)
@@ -107,14 +107,14 @@ internal fun ColumnScope.CompanionHomeUi(
 }
 
 @Composable
-private fun SceneTopBar(home:HomeState,pet:HomePet?,role:RoleEntity?,now:Long,onJournal:()->Unit,onYard:()->Unit) {
+private fun SceneTopBar(home:HomeState,role:RoleEntity?,now:Long,onJournal:()->Unit,onYard:()->Unit) {
     val timeFormat=remember {SimpleDateFormat("HH:mm",Locale.getDefault())}
     val dateFormat=remember {SimpleDateFormat("M月d日",Locale.getDefault())}
     val time=remember(now/60_000) {timeFormat.format(Date(now))}
     val date=remember(now/60_000) {dateFormat.format(Date(now))}
     val large=LocalDensity.current.fontScale>=1.5f
-    val start=pet?.adoptedAt?:home.createdAt
-    val days=(((now.coerceAtLeast(start)-start)/86_400_000L)+1).coerceAtLeast(1L).toInt()
+    // “共处第 N 天”说的是这个世界和居民，不能因为领养了就换成宠物的到家天数；宠物的天数在照顾面板里另有标注。
+    val days=(((now.coerceAtLeast(home.createdAt)-home.createdAt)/86_400_000L)+1).coerceAtLeast(1L).toInt()
     Row(Modifier.fillMaxWidth().padding(start=18.dp,top=10.dp,end=10.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text("$time  $date",color=CompanionSceneColors.muted,style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -435,7 +435,7 @@ private fun JournalSheet(home:HomeState,residents:List<RoleEntity>,records:List<
                 }
             }
             HorizontalDivider(color=Color.White.copy(alpha=.08f))
-            Text(if(pet==null)"窗边还空着。"else"第 $days 天，窗边一直亮着灯。",color=CompanionSceneColors.muted,
+            Text(if(pet==null)"窗边还空着。"else"到家第 $days 天，窗边一直亮着灯。",color=CompanionSceneColors.muted,
                 style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center,modifier=Modifier.fillMaxWidth())
         }
     }

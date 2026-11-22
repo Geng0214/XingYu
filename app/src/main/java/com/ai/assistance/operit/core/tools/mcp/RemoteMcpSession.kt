@@ -24,6 +24,7 @@ class RemoteMcpSession(endpoint: String,private val bearer: String?=null,private
     baseClient: OkHttpClient=OkHttpClient()) : McpSession {
     companion object {
         const val MAX_RESPONSE=1024L*1024
+        private const val GUARD_SLACK_MS=500L
         fun normalizeEndpoint(raw: String): String = ServiceEndpoint.parse(raw).toString()
     }
     private val address=normalizeEndpoint(endpoint)
@@ -82,7 +83,9 @@ class RemoteMcpSession(endpoint: String,private val bearer: String?=null,private
         }
     }
     private suspend fun <T> guarded(block:suspend ()->T):T = try {
-        withTimeout(timeoutMs) { block() }
+        // OkHttp 与 Ktor 已按 timeoutMs 计时；协程超时保护必须严格更晚，否则超时会在 Ktor 的
+        // call-context 清理回调里以 CancellationException 抛出，绕过下面的映射直接冒泡到调用方。
+        withTimeout(timeoutMs + GUARD_SLACK_MS) { block() }
     } catch(e:TimeoutCancellationException) { currentCoroutineContext().ensureActive();throw McpFailure("TIMEOUT") }
       catch(e:CancellationException) { throw e }
       catch(e:McpFailure) { throw e }
@@ -96,7 +99,9 @@ class RemoteMcpSession(endpoint: String,private val bearer: String?=null,private
               chain.any { "MCP_RATE_LIMIT" in it }->"RATE_LIMIT"
               chain.any { "MCP_SESSION_EXPIRED" in it }->"SESSION_EXPIRED"
               chain.any { "MCP_SERVER" in it }->"SERVER"
-              generateSequence<Throwable>(e){it.cause}.take(12).any { it is java.net.SocketTimeoutException || it is io.ktor.client.plugins.HttpRequestTimeoutException }->"TIMEOUT"
+              // 引擎超时被 SDK 包成 McpException 后只剩 InterruptedIOException（SocketTimeoutException 是其子类），
+              // 不再出现 SocketTimeoutException/HttpRequestTimeoutException 本体，不一起认就会误报成 PROTOCOL。
+              generateSequence<Throwable>(e){it.cause}.take(12).any { it is java.io.InterruptedIOException || it is io.ktor.client.plugins.HttpRequestTimeoutException }->"TIMEOUT"
               else->"PROTOCOL"
           })
       }

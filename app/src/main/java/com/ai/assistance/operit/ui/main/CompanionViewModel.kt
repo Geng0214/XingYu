@@ -1361,6 +1361,14 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             getApplication<Application>().contentResolver.openInputStream(uri)?.use {it.readBytes()} ?: throw ChatFailure("FILE")
         } catch(e:ChatFailure){throw e} catch(_:Exception){throw ChatFailure("FILE")}
         if(bytes.size>CharacterCards.MAX_BYTES)throw ChatFailure("FILE")
+        // PNG 卡（tEXt chara/ccv3）走 chunk 解析；其余按 UTF-8 JSON 卡或自有模板处理。
+        if(CardPng.isPng(bytes)) {
+            when(val result=CardPng.decodeCard(bytes)) {
+                is CharacterCardResult.Success->_state.update {it.copy(characterCardPreview=result)}
+                is CharacterCardResult.Rejected->notices.send(result.reason)
+            }
+            return@action
+        }
         val isCard=try {
             val root=org.json.JSONObject(String(bytes,Charsets.UTF_8))
             root.has("spec")||root.has("data")

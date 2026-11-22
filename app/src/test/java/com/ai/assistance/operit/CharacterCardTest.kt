@@ -1,6 +1,8 @@
 package com.ai.assistance.operit
 
 import com.ai.assistance.operit.data.model.*
+import java.io.ByteArrayOutputStream
+import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -17,9 +19,31 @@ class CharacterCardTest {
     private fun v1():ByteArray=JSONObject().put("name","旧卡").put("description","平铺字段")
         .put("personality","温和").put("first_mes","你好。").toString().toByteArray()
 
+    private fun v3():ByteArray {
+        val data=JSONObject().put("name","薇拉").put("description","V3 卡。").put("personality","沉稳")
+            .put("first_mes","你好。").put("post_history_instructions","保持简短。")
+            .put("alternate_greetings",JSONArray().put("备选一").put("备选二"))
+            .put("nickname","小薇").put("assets",JSONArray().put(JSONObject().put("type","icon").put("uri","ccv3-assets/icon.png")))
+        return JSONObject().put("spec","chara_card_v3").put("spec_version","3.0").put("data",data).toString().toByteArray()
+    }
+
     private fun entry(content:String="设定",keys:List<String> = listOf("图书馆")):JSONObject {
         val array=JSONArray();keys.forEach(array::put)
         return JSONObject().put("keys",array).put("content",content).put("name","条目").put("insertion_order",30)
+    }
+
+    private fun chunk(type:String,data:ByteArray):ByteArray {
+        val out=ByteArrayOutputStream()
+        fun be(value:Int) {out.write(byteArrayOf((value ushr 24).toByte(),(value ushr 16).toByte(),(value ushr 8).toByte(),value.toByte()))}
+        be(data.size);out.write(type.toByteArray(Charsets.ISO_8859_1));out.write(data);be(0)
+        return out.toByteArray()
+    }
+
+    private fun png(vararg textChunks:Pair<String,ByteArray>):ByteArray {
+        val signature=byteArrayOf(0x89.toByte(),0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A)
+        var out=signature
+        textChunks.forEach {(keyword,payload)->out+=chunk("tEXt",keyword.toByteArray(Charsets.ISO_8859_1)+0+Base64.getEncoder().encode(payload))}
+        return out+chunk("IEND",ByteArray(0))
     }
 
     @Test fun readsV2CardWithLore() {
@@ -34,6 +58,7 @@ class CharacterCardTest {
         assertEquals(1,card.lore.size)
         assertEquals(listOf("图书馆"),card.lore.first().keywords)
         assertEquals(30,card.lore.first().priority)
+        assertEquals("v2",card.spec)
     }
 
     @Test fun readsV1FlatCard() {
@@ -43,6 +68,52 @@ class CharacterCardTest {
         assertEquals("旧卡",card.name)
         assertTrue(card.prompt.contains("平铺字段"))
         assertTrue(card.lore.isEmpty())
+        assertEquals("v1",card.spec)
+    }
+
+    @Test fun readsV3CardWithStructuredFields() {
+        val result=CharacterCards.read(v3())
+        assertTrue(result is CharacterCardResult.Success)
+        val card=(result as CharacterCardResult.Success).card
+        assertEquals("v3",card.spec)
+        assertEquals(listOf("备选一","备选二"),card.alternateGreetings)
+        assertEquals("保持简短。",card.postHistory)
+        // post_history_instructions 是「历史之后指令」，不拍平进系统段 prompt。
+        assertFalse(card.prompt.contains("保持简短"))
+        assertTrue(card.prompt.contains("V3 卡。"))
+        // V3 新增字段已在白名单内，不算未知字段。
+        assertEquals(0,card.ignoredFields)
+    }
+
+    @Test fun rejectsTooManyAlternateGreetings() {
+        val data=JSONObject().put("name","多开场白").put("description","x")
+        val array=JSONArray();repeat(CharacterCards.MAX_ALTERNATES+1){array.put("第 $it 条")}
+        data.put("alternate_greetings",array)
+        val root=JSONObject().put("spec","chara_card_v3").put("data",data)
+        val result=CharacterCards.read(root.toString().toByteArray())
+        assertTrue(result is CharacterCardResult.Rejected)
+        assertTrue((result as CharacterCardResult.Rejected).reason.contains("备选开场白"))
+    }
+
+    @Test fun readsPngEmbeddedV2Card() {
+        val result=CardPng.decodeCard(png("chara" to v2()))
+        assertTrue(result is CharacterCardResult.Success)
+        assertEquals("阿岚",(result as CharacterCardResult.Success).card.name)
+    }
+
+    @Test fun prefersCcv3OverChara() {
+        val result=CardPng.decodeCard(png("chara" to v2(),"ccv3" to v3()))
+        assertTrue(result is CharacterCardResult.Success)
+        assertEquals("v3",(result as CharacterCardResult.Success).card.spec)
+    }
+
+    @Test fun rejectsPngWithoutCardOrWithBrokenBase64() {
+        val noCard=CardPng.decodeCard(png("Title" to "hello".toByteArray()))
+        assertTrue(noCard is CharacterCardResult.Rejected)
+        assertTrue((noCard as CharacterCardResult.Rejected).reason.contains("chara"))
+        val broken=CardPng.decodeCard(chunk("tEXt","chara".toByteArray(Charsets.ISO_8859_1)+0+"!!!not base64!!!".toByteArray()))
+        assertTrue(broken is CharacterCardResult.Rejected)
+        assertTrue(CardPng.decodeCard("plain json".toByteArray()) is CharacterCardResult.Rejected)
     }
 
     @Test fun rejectsOversizedPromptInsteadOfTruncating() {

@@ -19,8 +19,9 @@ object RequestContext {
     fun resolve(scope:RoleAccessScope,role:RoleEntity,chat:ChatEntity,history:List<MessageEntity>,text:String,entries:List<WorldbookEntry>,relationships:List<RelationshipEntry> = emptyList(),
         attachments:List<MessageAttachment> = emptyList(),currentImage:PromptImage? = null,materials:List<MessageMaterial> = emptyList(),currentMaterial:PromptMaterial? = null,
         stickers:List<MessageSticker> = emptyList(),currentSticker:PromptSticker? = null,includeVisuals:Boolean = true,
-        memories:List<MemoryEntry> = emptyList(),environmentProfile:EnvironmentProfile?=null,now:Long=System.currentTimeMillis(),deviceZone:java.time.ZoneId=java.time.ZoneId.systemDefault(),
-        plannerEntries:List<PlannerEntry> = emptyList(),cycleRecords:List<CycleRecord> = emptyList(),homeSummary:String?=null):Resolved {
+    memories:List<MemoryEntry> = emptyList(),environmentProfile:EnvironmentProfile?=null,now:Long=System.currentTimeMillis(),deviceZone:java.time.ZoneId=java.time.ZoneId.systemDefault(),
+    random:java.util.Random=java.util.Random(),
+    plannerEntries:List<PlannerEntry> = emptyList(),cycleRecords:List<CycleRecord> = emptyList(),homeSummary:String?=null):Resolved {
         if(role.scope()!=scope || chat.roleId!=role.id || history.any { it.chatId!=chat.id }) throw ChatFailure("ACCESS")
         require((text.isNotBlank()||currentImage!=null||currentMaterial!=null||currentSticker!=null) && text.length<=12000)
         require(listOfNotNull(currentImage,currentMaterial,currentSticker).size<=1)
@@ -47,7 +48,9 @@ object RequestContext {
         if(payloadIds.indices.any {a->payloadIds.indices.any {b->a<b&&payloadIds[a].intersect(payloadIds[b]).isNotEmpty()}})throw ChatFailure("ACCESS")
         val complete=history.filter { it.kind=="assistant" && it.state==MessageState.COMPLETE }.map { it.requestId }.toSet()
         val raw=role.isRaw()
-        val greeting=if(raw||chat.openingMessage.isEmpty()) emptyList() else listOf(PromptTurn("assistant",chat.openingMessage))
+        // 宏解析上下文：角色人设、开场白、世界书注入与用户输入在进入提示前统一替换；残缺或未知宏保持原样。
+        val macros={value:String->Macros.resolve(value,role.name,role.selfName(),now,deviceZone,chat.id,random)}
+        val greeting=if(raw||chat.openingMessage.isEmpty()) emptyList() else listOf(PromptTurn("assistant",macros(chat.openingMessage)))
         val worldbook=Worldbook.select(scope,chat,history,text,entries,raw)
         val relations=Relationships.select(scope,chat,relationships,raw)
         val memoryQuery=(history.filter {it.state==MessageState.COMPLETE}.takeLast(6).map {it.content}+text).joinToString("\n").takeLast(Memories.RECALL_QUERY_LIMIT)
@@ -58,7 +61,7 @@ object RequestContext {
         val planner=PlannerRecords.select(scope,plannerEntries,cycleRecords,raw,now)
         val homeInstruction=homeSummary?.takeIf {it.isNotBlank()}?.let {"\n\n家园信息（只读，不要编造未提供的数值或事件）：\n$it"}.orEmpty()
         // 世界书「前于角色」段放在角色提示之前，「后于角色」段紧随其后，其余指令顺序不变。
-        val instructions=worldbook.beforeInstruction+systemPrompt(role)+worldbook.afterInstruction+relations.instruction+selectedMemories.instruction+environmentInstruction+planner.instruction+homeInstruction
+        val instructions=macros(worldbook.beforeInstruction)+macros(systemPrompt(role))+macros(worldbook.afterInstruction)+relations.instruction+selectedMemories.instruction+environmentInstruction+planner.instruction+homeInstruction
         val completeHistory=history.filter {it.requestId in complete}
         val stickerByMessage=stickers.associateBy {it.messageId}
         val attachmentByMessage=attachments.associateBy {it.messageId}
@@ -79,7 +82,7 @@ object RequestContext {
                 }
                 val content=listOf(message.content,sticker?.label().orEmpty(),omitted.joinToString("\n")).filter {it.isNotEmpty()}.joinToString("\n\n")
                 PromptTurn(message.kind,content,listOfNotNull(image,stickerImage),material?.let {listOf(it)}?:emptyList())
-            } + PromptTurn("user",listOf(text,currentSticker?.label().orEmpty()).filter {it.isNotEmpty()}.joinToString("\n\n"),
+            } + PromptTurn("user",listOf(macros(text),currentSticker?.label().orEmpty()).filter {it.isNotEmpty()}.joinToString("\n\n"),
                 listOfNotNull(currentImage,currentSticker?.takeIf {includeVisuals}?.promptImage()),currentMaterial?.let {listOf(it)}?:emptyList())
         // atDepth 条目按「从末尾数第 depth 条」插入；深度大者先插，逐个折算后索引自然对齐最终列表。
         val turns=worldbook.depthTurns.sortedByDescending {it.depth}.fold(baseTurns){acc,turn->

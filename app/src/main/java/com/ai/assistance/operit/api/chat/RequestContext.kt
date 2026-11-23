@@ -21,7 +21,8 @@ object RequestContext {
         stickers:List<MessageSticker> = emptyList(),currentSticker:PromptSticker? = null,includeVisuals:Boolean = true,
     memories:List<MemoryEntry> = emptyList(),environmentProfile:EnvironmentProfile?=null,now:Long=System.currentTimeMillis(),deviceZone:java.time.ZoneId=java.time.ZoneId.systemDefault(),
     random:java.util.Random=java.util.Random(),
-    plannerEntries:List<PlannerEntry> = emptyList(),cycleRecords:List<CycleRecord> = emptyList(),homeSummary:String?=null):Resolved {
+    plannerEntries:List<PlannerEntry> = emptyList(),cycleRecords:List<CycleRecord> = emptyList(),homeSummary:String?=null,
+    presets:List<PresetEntry> = emptyList()):Resolved {
         if(role.scope()!=scope || chat.roleId!=role.id || history.any { it.chatId!=chat.id }) throw ChatFailure("ACCESS")
         require((text.isNotBlank()||currentImage!=null||currentMaterial!=null||currentSticker!=null) && text.length<=12000)
         require(listOfNotNull(currentImage,currentMaterial,currentSticker).size<=1)
@@ -61,7 +62,11 @@ object RequestContext {
         val planner=PlannerRecords.select(scope,plannerEntries,cycleRecords,raw,now)
         val homeInstruction=homeSummary?.takeIf {it.isNotBlank()}?.let {"\n\n家园信息（只读，不要编造未提供的数值或事件）：\n$it"}.orEmpty()
         // 世界书「前于角色」段放在角色提示之前，「后于角色」段紧随其后，其余指令顺序不变。
-        val instructions=macros(worldbook.beforeInstruction)+macros(systemPrompt(role))+macros(worldbook.afterInstruction)+relations.instruction+selectedMemories.instruction+environmentInstruction+planner.instruction+homeInstruction
+        // 预设提示词：前于角色段整体位于世界书前于角色段之前；原味模式与关闭条目不注入；内容过宏解析。
+        val presetBlocks=presets.filter {it.enabled&&!raw}.sortedWith(compareBy<PresetEntry>{it.sort}.thenBy{it.id})
+        val presetBefore=presetBlocks.filter {it.position=="before"}.joinToString(""){"\n\n【${it.title}】\n${macros(it.content)}"}
+        val presetAfter=presetBlocks.filter {it.position=="after"}.joinToString(""){"\n\n【${it.title}】\n${macros(it.content)}"}
+        val instructions=macros(worldbook.beforeInstruction)+presetBefore+macros(systemPrompt(role))+presetAfter+macros(worldbook.afterInstruction)+relations.instruction+selectedMemories.instruction+environmentInstruction+planner.instruction+homeInstruction
         val completeHistory=history.filter {it.requestId in complete}
         val stickerByMessage=stickers.associateBy {it.messageId}
         val attachmentByMessage=attachments.associateBy {it.messageId}

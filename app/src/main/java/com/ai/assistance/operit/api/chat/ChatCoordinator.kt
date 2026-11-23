@@ -97,7 +97,7 @@ class RoomRequestStore(private val db: AppDatabase) : RequestStore {
             home.pet?.takeIf {home.residents[role.id]?.role==scope}?.let {HomePetRules.promptSummary(it,now,role.id)}
         }
         val resolved = RequestContext.resolve(scope,role,chat,history,modelText,db.worldbook().read(scope.roleId,scope.spaceId),db.relationships().read(scope.roleId,scope.spaceId),historyAttachments,frozenImage,historyMaterials,frozenMaterial,historyStickers,frozenSticker,config.visionEnabled,
-            db.memories().read(scope.roleId,scope.spaceId),db.environment().profile(scope.roleId,scope.spaceId),now,plannerEntries=db.planner().readPlanner(scope.roleId,scope.spaceId),cycleRecords=db.planner().readCycles(scope.roleId,scope.spaceId),homeSummary=petSummary)
+            db.memories().read(scope.roleId,scope.spaceId),db.environment().profile(scope.roleId,scope.spaceId),now,plannerEntries=db.planner().readPlanner(scope.roleId,scope.spaceId),cycleRecords=db.planner().readCycles(scope.roleId,scope.spaceId),presets=db.preset().read(scope.roleId,scope.spaceId),homeSummary=petSummary)
         val reply = UUID.randomUUID().toString()
         val userId=UUID.randomUUID().toString()
         dao.insertMessages(listOf(

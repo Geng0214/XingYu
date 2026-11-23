@@ -126,8 +126,10 @@ internal object BackupSchema {
     val tablesV34=tablesV33+listOf(
         table("role_card_meta","roleId",t("roleId"),t("spaceId"),t("spec"),t("rawJson",max=com.ai.assistance.operit.data.model.CharacterCards.MAX_BYTES),i("version"),i("importedAt")))
     val tablesV35=tablesV34.map {table->if(table.name=="worldbook_entries")table.copy(columns=table.columns+t("extensions",max=com.ai.assistance.operit.data.model.WorldbookRules.MAX_JSON))else table}
-    val tables=tablesV35+listOf(
+    val tablesV36=tablesV35+listOf(
         table("regex_scripts","id",t("id"),t("roleId"),t("spaceId"),t("chatId",true),t("name",max=com.ai.assistance.operit.data.model.RegexScripts.NAME_LIMIT),t("findRegex",max=com.ai.assistance.operit.data.model.RegexScripts.FIND_LIMIT),t("replaceText",max=com.ai.assistance.operit.data.model.RegexScripts.REPLACE_LIMIT),t("placement"),i("disabled"),i("sort"),i("version")))
+    val tables=tablesV36+listOf(
+        table("preset_entries","id",t("id"),t("roleId"),t("spaceId"),t("title",max=com.ai.assistance.operit.data.model.PresetEntries.TITLE_LIMIT),t("content",max=com.ai.assistance.operit.data.model.PresetEntries.CONTENT_LIMIT),t("position"),i("sort"),i("enabled"),i("version")))
     fun discardUnpublishedHomes(old:List<List<BackupRow>>):List<List<BackupRow>> {
         val source=tablesV31.mapIndexed {index,table->table.name to old[index]}.toMap()
         // Tables introduced after v31 have no rows in that snapshot.
@@ -149,6 +151,7 @@ internal object BackupSchema {
     fun upgradeV32(old:List<List<BackupRow>>)=old+List(3){emptyList<BackupRow>()}
     fun upgradeV33(old:List<List<BackupRow>>)=old+listOf(emptyList<BackupRow>())
     fun upgradeV35(old:List<List<BackupRow>>)=old+listOf(emptyList<BackupRow>())
+    fun upgradeV36(old:List<List<BackupRow>>)=old+listOf(emptyList<BackupRow>())
     fun upgradeV22(old:List<List<BackupRow>>)=old+List(4){emptyList<BackupRow>()}
     fun upgradeV21(old:List<List<BackupRow>>)=old+listOf(emptyList())
     fun upgradeV20(old:List<List<BackupRow>>)=old.mapIndexed {index,rows->rows.map {BackupRow(tablesV21[index],it.values+if(it.table.name=="music_tracks")listOf("audio",null,null)else emptyList())}}
@@ -184,7 +187,7 @@ internal object BackupSchema {
     fun upgradeV17(old:List<List<BackupRow>>)=old.mapIndexed {index,rows->rows.map {BackupRow(tablesV18[index],it.values)}}+listOf(emptyList())
 }
 
-/** Envelope v1; payload v36/schema38. Older archives retain supported personal data before restore. */
+/** Envelope v1; payload v37/schema39. Older archives retain supported personal data before restore. */
 internal object BackupFormat {
     const val MAX_BYTES=32*1024*1024
     const val MAX_ROWS=100_000
@@ -236,7 +239,7 @@ internal object BackupFormat {
         val out=DataOutputStream(bytes)
         fun blob(value:ByteArray,limit:Int){require(value.size<=limit);out.writeInt(value.size);out.write(value)}
         fun text(value:String,limit:Int)=blob(value.toByteArray(Charsets.UTF_8),limit)
-        out.writeInt(36);out.writeInt(38);out.writeLong(snapshot.createdAt);out.writeBoolean(snapshot.includesCredentials)
+        out.writeInt(37);out.writeInt(39);out.writeLong(snapshot.createdAt);out.writeBoolean(snapshot.includesCredentials)
         require(snapshot.tables.size==BackupSchema.tables.size&&snapshot.tables.sumOf {it.size}<=MAX_ROWS)
         snapshot.tables.forEachIndexed {index,rows->
             val table=BackupSchema.tables[index];out.writeInt(rows.size)
@@ -264,7 +267,7 @@ internal object BackupFormat {
         val payloadVersion=input.readInt();val schema=input.readInt()
         // v25..v28 add activity kinds to v24's table layout; each kind has an explicit version gate.
         val version=if(payloadVersion in 25..28)24 else payloadVersion
-        val specs=when(version to schema){1 to 6->BackupSchema.tablesV1;2 to 7->BackupSchema.tablesV2;3 to 8->BackupSchema.tablesV3;4 to 9->BackupSchema.tablesV4;5 to 10->BackupSchema.tablesV5;6 to 11->BackupSchema.tablesV6;7 to 12->BackupSchema.tablesV7;8 to 13->BackupSchema.tablesV8;9 to 14->BackupSchema.tablesV9;10 to 15->BackupSchema.tablesV10;11 to 16->BackupSchema.tablesV11;12 to 17->BackupSchema.tablesV12;13 to 18->BackupSchema.tablesV13;14 to 19->BackupSchema.tablesV14;15 to 20->BackupSchema.tablesV15;16 to 21->BackupSchema.tablesV16;17 to 22->BackupSchema.tablesV17;18 to 23->BackupSchema.tablesV18;19 to 24->BackupSchema.tablesV19;20 to 25->BackupSchema.tablesV20;21 to 26->BackupSchema.tablesV21;22 to 27->BackupSchema.tablesV22;23 to 28->BackupSchema.tablesV23;24 to 29->BackupSchema.tablesV24;29 to 30->BackupSchema.tablesV29;30 to 30->BackupSchema.tablesV30;31 to 33->BackupSchema.tablesV31;32 to 34->BackupSchema.tablesV32;33 to 35->BackupSchema.tablesV33;34 to 36->BackupSchema.tablesV34;35 to 37->BackupSchema.tablesV35;36 to 38->BackupSchema.tables;else->error("Unsupported backup version")}
+        val specs=when(version to schema){1 to 6->BackupSchema.tablesV1;2 to 7->BackupSchema.tablesV2;3 to 8->BackupSchema.tablesV3;4 to 9->BackupSchema.tablesV4;5 to 10->BackupSchema.tablesV5;6 to 11->BackupSchema.tablesV6;7 to 12->BackupSchema.tablesV7;8 to 13->BackupSchema.tablesV8;9 to 14->BackupSchema.tablesV9;10 to 15->BackupSchema.tablesV10;11 to 16->BackupSchema.tablesV11;12 to 17->BackupSchema.tablesV12;13 to 18->BackupSchema.tablesV13;14 to 19->BackupSchema.tablesV14;15 to 20->BackupSchema.tablesV15;16 to 21->BackupSchema.tablesV16;17 to 22->BackupSchema.tablesV17;18 to 23->BackupSchema.tablesV18;19 to 24->BackupSchema.tablesV19;20 to 25->BackupSchema.tablesV20;21 to 26->BackupSchema.tablesV21;22 to 27->BackupSchema.tablesV22;23 to 28->BackupSchema.tablesV23;24 to 29->BackupSchema.tablesV24;29 to 30->BackupSchema.tablesV29;30 to 30->BackupSchema.tablesV30;31 to 33->BackupSchema.tablesV31;32 to 34->BackupSchema.tablesV32;33 to 35->BackupSchema.tablesV33;34 to 36->BackupSchema.tablesV34;35 to 37->BackupSchema.tablesV35;36 to 38->BackupSchema.tablesV36;37 to 39->BackupSchema.tables;else->error("Unsupported backup version")}
         val created=input.readLong();require(created>=0);val included=flag()
         val tables=specs.map {table->
             val n=input.readInt();require(n>=0&&n<=MAX_ROWS-count);count+=n
@@ -281,7 +284,7 @@ internal object BackupFormat {
         val credentials=List(n){BackupCredential(text(128),text(65536),text(32768))}
         require(input.available()==0&&(included||credentials.isEmpty()))
         if(version>=29) {
-            val current=when(version){36->tables;35->BackupSchema.upgradeV35(tables);34->BackupSchema.realign(tables);33->BackupSchema.realign(BackupSchema.upgradeV33(tables));32->BackupSchema.realign(BackupSchema.upgradeV33(BackupSchema.upgradeV32(tables)));31->BackupSchema.realign(BackupSchema.discardUnpublishedHomes(tables));else->BackupSchema.currentRows(tables.mapIndexed {i,rows->rows.map {BackupRow(BackupSchema.tablesV30[i],it.values)}})}
+            val current=when(version){37->tables;36->BackupSchema.upgradeV36(tables);35->BackupSchema.upgradeV36(BackupSchema.upgradeV35(tables));34->BackupSchema.realign(BackupSchema.upgradeV36(BackupSchema.upgradeV35(tables)));33->BackupSchema.realign(BackupSchema.upgradeV36(BackupSchema.upgradeV35(BackupSchema.upgradeV33(tables))));32->BackupSchema.realign(BackupSchema.upgradeV36(BackupSchema.upgradeV35(BackupSchema.upgradeV33(BackupSchema.upgradeV32(tables)))));31->BackupSchema.realign(BackupSchema.discardUnpublishedHomes(tables));else->BackupSchema.currentRows(tables.mapIndexed {i,rows->rows.map {BackupRow(BackupSchema.tablesV30[i],it.values)}})}
             BackupSnapshot(created,current,included,credentials).also {PlayBackup.requireLegacyStates(it,payloadVersion)}
         } else {
         val versionTen=when(version){

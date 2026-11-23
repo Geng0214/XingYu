@@ -242,6 +242,7 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
     var portraits by remember { mutableStateOf(false) }
     var persona by remember {mutableStateOf(false)}
     var worldbook by remember {mutableStateOf(false)}
+    var regex by remember {mutableStateOf(false)}
     var relationships by remember {mutableStateOf(false)}
     var memories by remember {mutableStateOf(false)}
     var library by remember { mutableStateOf(false) }
@@ -555,6 +556,7 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
         OutlinedButton(onClick={options=false;portraits=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.AccountCircle,null);Spacer(Modifier.width(8.dp));Text("角色与我的头像")}
         OutlinedButton(onClick={options=false;persona=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Person,null);Spacer(Modifier.width(8.dp));Text("用户面具")}
         OutlinedButton(onClick={options=false;worldbook=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.AutoMirrored.Filled.MenuBook,null);Spacer(Modifier.width(8.dp));Text("世界书与注入预览")}
+        OutlinedButton(onClick={options=false;regex=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FindReplace,null);Spacer(Modifier.width(8.dp));Text("正则脚本")}
         OutlinedButton(onClick={options=false;relationships=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Hub,null);Spacer(Modifier.width(8.dp));Text("关系与原味模型")}
         OutlinedButton(onClick={options=false;memories=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Bookmarks,null);Spacer(Modifier.width(8.dp));Text("长期记忆")}
         OutlinedButton(onClick={options=false;library=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Search,null);Spacer(Modifier.width(8.dp));Text("查找历史与收藏")}
@@ -597,6 +599,7 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
     speechMessages?.let {messages->if(role!=null&&chat!=null)SpeechPlaybackDialog(role,messages,chat.id,state,vm){speechMessages=null}}
     if(persona&&role!=null)PersonaEditorDialog(role,state,vm){persona=false}
     if(worldbook&&role!=null)WorldbookDialog(role,state,vm){worldbook=false}
+    if(regex&&role!=null)RegexDialog(role,state,vm){regex=false}
     if(relationships&&role!=null)RelationshipDialog(role,state,vm){relationships=false}
     if(memories&&role!=null)MemoryDialog(role,state,vm){memories=false}
     if(linkDialog&&role!=null&&chat!=null)LinkMaterialDialog(onDismiss={linkDialog=false}) {url->linkDialog=false;vm.readMessageLink(role.scope(),chat.id,url)}

@@ -138,7 +138,7 @@ import com.ai.assistance.operit.data.model.*
     if(discard)AlertDialog(onDismissRequest={discard=false},title={Text("放弃未保存的修改？")},confirmButton={TextButton(onClick=onDismiss){Text("放弃修改")}},dismissButton={TextButton(onClick={discard=false}){Text("继续编辑")}})
 }
 
-@Composable private fun ChatScopePicker(chats:List<ChatEntity>,selected:String?,allowAll:Boolean,enabled:Boolean,onSelect:(String?)->Unit) {
+@Composable internal fun ChatScopePicker(chats:List<ChatEntity>,selected:String?,allowAll:Boolean,enabled:Boolean,onSelect:(String?)->Unit) {
     var expanded by remember {mutableStateOf(false)}
     Text(if(allowAll)"作用范围"else"预览会话",style=MaterialTheme.typography.titleSmall)
     Box {

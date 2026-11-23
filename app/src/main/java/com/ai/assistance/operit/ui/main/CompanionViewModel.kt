@@ -37,6 +37,7 @@ data class PortraitPreview(val scope: RoleAccessScope,val kind: String,val roleN
 data class StickerImportPreview(val scope:RoleAccessScope,val roleName:String,val suggestedName:String,val image:PreparedMessageImage)
 data class BackupUi(val stage:String,val summary:BackupSummary?=null,val homeExists:Boolean=false)
 data class WorldbookData(val entries:List<WorldbookEntry>,val chats:List<ChatEntity>,val error:String?=null)
+data class RegexData(val scripts:List<RegexScript>,val chats:List<ChatEntity>,val error:String?=null)
 data class WorldbookFilePreview(val scope:RoleAccessScope,val roleName:String,val template:WorldbookTemplate,val ignored:Int,val exporting:Boolean)
 data class RelationshipData(val entries:List<RelationshipEntry>,val chats:List<ChatEntity>,val error:String?=null)
 data class MemoryData(val entries:List<MemoryEntry>,val chats:List<ChatEntity>,val error:String?=null)
@@ -75,7 +76,7 @@ data class CompanionState(val ready: Boolean=false, val fatal: Boolean=false,
     val extensions:List<McpExtension> = emptyList(),val extensionTesting:String?=null,
     val toolInvocations:List<ToolInvocationRecord> = emptyList(),val toolPackages:List<ToolPkgInfo> = emptyList(),
     val toolPkgPreview:ToolPkgBundle?=null,val toolPkgInstalling:Boolean=false,val backup:BackupUi?=null,
-    val worldbookFile:WorldbookFilePreview?=null,val worldbookError:String?=null,val relationshipError:String?=null,val memoryError:String?=null,val diaryError:String?=null,val environmentError:String?=null,val plannerError:String?=null,
+    val worldbookFile:WorldbookFilePreview?=null,val worldbookError:String?=null,val regexError:String?=null,val relationshipError:String?=null,val memoryError:String?=null,val diaryError:String?=null,val environmentError:String?=null,val plannerError:String?=null,
     val completedReplies:Int=0,val guidePending:Boolean=false,val guideOpen:Boolean=false,val diagnostic:DiagnosticReport?=null,
     val attachments:List<MessageAttachment> = emptyList(),val pendingImage:PreparedMessageImage?=null,
     val materials:List<MessageMaterial> = emptyList(),val pendingMaterial:PromptMaterial?=null,val materialPreview:PromptMaterial?=null,
@@ -1249,6 +1250,33 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         PlannerRepository(db).saveCycle(scope,existing,startedOn,endedOn,flowLevel,note,shareWithRole);withContext(Dispatchers.Main){done()}
     }
     fun deleteCycle(scope:RoleAccessScope,record:CycleRecord)=plannerAction {PlannerRepository(db).deleteCycle(scope,record.id)}
+    fun regex(scope:RoleAccessScope):Flow<RegexData> = flow {
+        privacy.permit();repository.requireRole(scope)
+        emitAll(combine(db.regex().observe(scope.roleId,scope.spaceId),db.dao().chats(scope.roleId,scope.spaceId)){scripts,chats->RegexData(scripts,chats)})
+    }.catch {e->if(e is CancellationException)throw e else emit(RegexData(emptyList(),emptyList(),errorText(if(e is ChatFailure)e.code else "STORAGE")))}
+    private fun regexAction(block:suspend ()->Unit)=action {
+        _state.update {it.copy(regexError=null)}
+        try {block()}catch(e:Exception) {
+            if(e is CancellationException)throw e
+            val message=when(e){is ChatFailure->errorText(e.code);is IllegalArgumentException->"输入不完整或格式有误，请检查填写内容。";else->errorText("STORAGE")}
+            _state.update {it.copy(regexError=message)}
+            throw e
+        }
+    }
+    fun saveRegex(scope:RoleAccessScope,existing:RegexScript?,chatId:String?,name:String,findRegex:String,replaceText:String,placement:String,disabled:Boolean,sort:Int,saved:()->Unit)=regexAction {
+        db.withTransaction {
+            repository.requireRole(scope);chatId?.let {repository.requireChat(scope,it)}
+            RegexScripts.validate(name,findRegex,replaceText,placement,sort,chatId)
+            val version=if(existing==null)1L else db.regex().read(scope.roleId,scope.spaceId).firstOrNull {it.id==existing.id}?.takeIf {it.version==existing.version}?.version?.plus(1)?:throw ChatFailure("ACCESS")
+            db.regex().save(RegexScript(existing?.id?:java.util.UUID.randomUUID().toString(),scope.roleId,scope.spaceId,chatId,name,findRegex,replaceText,placement,disabled,sort,version))
+        }
+        withContext(Dispatchers.Main){saved()}
+        notices.send("正则脚本已保存，从下一次请求生效。")
+    }
+    fun deleteRegex(scope:RoleAccessScope,script:RegexScript)=regexAction {
+        db.withTransaction {repository.requireRole(scope);if(db.regex().delete(scope.roleId,scope.spaceId,script.id,script.version)!=1)throw ChatFailure("ACCESS")}
+        notices.send("正则脚本已删除。")
+    }
     fun worldbook(scope:RoleAccessScope):Flow<WorldbookData> = flow {
         privacy.permit();repository.requireRole(scope)
         emitAll(combine(db.worldbook().observe(scope.roleId,scope.spaceId),db.dao().chats(scope.roleId,scope.spaceId)){entries,chats->WorldbookData(entries,chats)})

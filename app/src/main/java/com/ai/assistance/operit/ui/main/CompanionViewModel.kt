@@ -29,13 +29,14 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 data class BilibiliPlaybackUi(val watch:BilibiliWatch,val player:BilibiliPlayer)
 
 data class WallpaperPreview(val scope: RoleAccessScope,val roleName: String,val image: PreparedWallpaper)
 data class PortraitPreview(val scope: RoleAccessScope,val kind: String,val roleName: String,val image: PreparedWallpaper)
 data class StickerImportPreview(val scope:RoleAccessScope,val roleName:String,val suggestedName:String,val image:PreparedMessageImage)
-data class BackupUi(val stage:String,val summary:BackupSummary?=null,val homeExists:Boolean=false)
+data class BackupUi(val stage:String,val summary:BackupSummary?=null)
 data class WorldbookData(val entries:List<WorldbookEntry>,val chats:List<ChatEntity>,val error:String?=null)
 data class RegexData(val scripts:List<RegexScript>,val chats:List<ChatEntity>,val error:String?=null)
 data class PresetData(val entries:List<PresetEntry>,val error:String?=null)
@@ -49,7 +50,6 @@ data class DiaryGenerationUi(val stage:String,val frozen:FrozenDiaryGeneration,v
 data class EnvironmentData(val profile:EnvironmentProfile?,val error:String?=null)
 data class WeatherLookupUi(val stage:String,val scope:RoleAccessScope,val roleName:String,val city:String,val candidates:List<WeatherCandidate> = emptyList(),val selected:WeatherCandidate?=null)
 data class PlannerData(val entries:List<PlannerEntry>,val cycles:List<CycleRecord>,val error:String?=null)
-data class HomeSummaryData(val view:HomeView?=null,val error:String?=null)
 data class PlaySummaryData(val sessions:List<PlaySessionRow> = emptyList(),val error:String?=null)
 data class GroupUi(val scope:GroupAccessScope,val selectionId:String,val timeline:GroupTimeline?=null,val preview:RequestSnapshot?=null,val draft:String="",val participantId:String?=null,val revision:Long=0)
 data class ProactiveData(val setting:ProactiveRoleSetting?,val chats:List<ChatEntity>)
@@ -57,9 +57,10 @@ data class GroupEditorUi(val original:GroupDefinition?,val title:String,val user
 data class FailureNotice(val code:String,val message:String,val route:RecoveryRoute)
 private data class ActiveVoiceConversation(
     val id:String,val scope:RoleAccessScope,val chatId:String,val roleName:String,
-    val transcription:SpeechServiceConfig,val synthesis:SpeechServiceConfig,val privacyPermit:Long,
-    val input:CommunicationDevice,val output:CommunicationDevice,
-    val routeFailure:CommunicationRouteFailure=CommunicationRouteFailure())
+    val transcription:VoiceRecognition,val synthesis:SpeechServiceConfig,val privacyPermit:Long,
+    val input:CommunicationDevice,val output:CommunicationDevice,val autoPause:Boolean,
+    val routeFailure:CommunicationRouteFailure=CommunicationRouteFailure(),
+    val connected:java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean(false))
 
 data class VoiceAudioDevices(val inputs:List<CommunicationDevice>,val outputs:List<CommunicationDevice>)
 enum class SingleSpeechStage { CONNECTING, SYNTHESIZING, PREPARING, PLAYING }
@@ -70,7 +71,10 @@ data class CompanionState(val ready: Boolean=false, val fatal: Boolean=false,
     val chats: List<ChatEntity> = emptyList(), val messages: List<MessageEntity> = emptyList(),
     val scope: RoleAccessScope?=null, val chatId: String?=null, val busyChat: String?=null,val thinking:Boolean=false,
     val busyScope: RoleAccessScope?=null, val testing: Boolean=false, val working: Boolean=false,
+    val followUpAnchor: String? = null, val followUps: Map<String,QueuedFollowUp> = emptyMap(),
+    val chatOpenings: List<String> = emptyList(),
     val importPreview: TemplatePreview?=null, val exportPreview: RoleTemplate?=null,
+    val aiyuPreview: AiyuPreview?=null, val aiyuReceipt: AiyuReceipt?=null, val aiyuError: String?=null,
     val inbox: List<ConversationCard> = emptyList(), val appearance: ChatAppearance?=null,
     val wallpaper: Bitmap?=null, val wallpaperPreview: WallpaperPreview?=null,
     val portraitPreview: PortraitPreview?=null, val focusMessageId: String?=null,
@@ -78,7 +82,7 @@ data class CompanionState(val ready: Boolean=false, val fatal: Boolean=false,
     val toolInvocations:List<ToolInvocationRecord> = emptyList(),val toolPackages:List<ToolPkgInfo> = emptyList(),
     val toolPkgPreview:ToolPkgBundle?=null,val toolPkgInstalling:Boolean=false,val backup:BackupUi?=null,
     val worldbookFile:WorldbookFilePreview?=null,val worldbookError:String?=null,val regexError:String?=null,val presetError:String?=null,val relationshipError:String?=null,val memoryError:String?=null,val diaryError:String?=null,val environmentError:String?=null,val plannerError:String?=null,
-    val completedReplies:Int=0,val guidePending:Boolean=false,val guideOpen:Boolean=false,val diagnostic:DiagnosticReport?=null,
+    val diagnostic:DiagnosticReport?=null,
     val attachments:List<MessageAttachment> = emptyList(),val pendingImage:PreparedMessageImage?=null,
     val materials:List<MessageMaterial> = emptyList(),val pendingMaterial:PromptMaterial?=null,val materialPreview:PromptMaterial?=null,
     val stickerAssets:List<StickerAsset> = emptyList(),val messageStickers:List<MessageSticker> = emptyList(),
@@ -95,8 +99,9 @@ data class CompanionState(val ready: Boolean=false, val fatal: Boolean=false,
     val voiceConversation:VoiceConversationUi?=null,
     val musicTracks:List<MusicTrack> = emptyList(),val musicSessions:List<MusicSession> = emptyList(),
     val bilibiliWatches:List<BilibiliWatch> = emptyList(),val bilibiliPlayback:BilibiliPlaybackUi?=null,
-    val musicImport:MusicImport?=null,val playingMusicId:String?=null,val play:PlayUi?=null,val home:HomeUi?=null,
-    val companionThemeImport:CompanionThemeSpec?=null,val characterCardPreview:CharacterCardResult?=null)
+    val musicImport:MusicImport?=null,val playingMusicId:String?=null,val play:PlayUi?=null,
+    val companionThemeImport:CompanionThemeSpec?=null,val characterCardPreview:CharacterCardResult?=null,
+    val pagePlugins:PagePluginState=PagePluginState())
 
 
 class CompanionViewModel(app: Application) : AndroidViewModel(app) {
@@ -108,19 +113,16 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
     val failures=failureNotices.receiveAsFlow()
     private val draftInsertions=Channel<String>(Channel.BUFFERED)
     val speechDrafts=draftInsertions.receiveAsFlow()
-    private val guidePreferences=app.getSharedPreferences("companion-ui",android.content.Context.MODE_PRIVATE)
+    private val uiPreferences=app.getSharedPreferences("companion-ui",android.content.Context.MODE_PRIVATE)
     private val proactivePreferences=ProactivePreferences(app)
     private lateinit var db: AppDatabase
     private lateinit var repository: RoleRepository
     private lateinit var vault: CredentialVault
+    private lateinit var dailyStore: DailyBackups
+    internal val dailyBackups get() = dailyStore.info
     private lateinit var coordinator: ChatCoordinator
+    internal val chatCoordinator: ChatCoordinator get() = coordinator
     private lateinit var playRepository:PlayRepository
-    private lateinit var homeRepository:HomeRepository
-    private var homeJob:Job?=null
-    private var homeSettleJob:Job?=null
-    private var homePositionJob:Job?=null
-    private var homePositionDraft:HomeAction.Move?=null
-    private var homePositionSerial=0L
     private lateinit var playCoordinator:PlayCoordinator
     private var playListJob:Job?=null
     private var playViewJob:Job?=null
@@ -173,22 +175,28 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var activeVoiceConversation:ActiveVoiceConversation?=null
     @Volatile private var voiceConversationInterrupting=false
     val privacy=PrivacyGate(::onPrivacyClosed)
+    internal val aiyuStickerImports by lazy { AiyuStickerImports(this, { db }, ::action) }
+    internal fun localClientModels() = com.ai.assistance.operit.api.client.LocalClientModels(db, vault, service)
     private val service = OpenAIProvider()
+    internal val chatVision by lazy { ChatVisionController(this, { db.dao() }, { vault }, service) }
     private val memoryCandidateService=MemoryCandidateService(service)
     private val diaryGenerationService=DiaryGenerationService(service)
+    private val momentDraftJob = AtomicReference<Job?>()
     private val weatherService=OpenMeteoService()
     private val imageGenerationService:ImageGenerationService=OpenAIImageGenerationService()
     private val speechService:SpeechService=OpenAISpeechService()
+    private val deviceSpeech = AndroidOnDeviceSpeech(app)
     private val voiceRecorder=AndroidVoiceRecorder(app)
     private val pcmPlayer=AndroidPcmPlayer(app)
     private val communicationRoutes=createAndroidCommunicationRoutes(app)
     init {
+        _state.update { it.copy(pagePlugins=PagePluginPrefs.read(uiPreferences)) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 vault=CredentialVault(app)
                 privacy.initialize(vault.privacyLockEnabled())
                 db=AppDatabase.open(app,vault)
-                db.recoverInterruptedRequests()
+                ProactiveRuntime.attach(db, viewModelScope)
                 // A prior process cannot resume requests; retain only keys still referenced by saved service configurations.
                 val retainedCredentialRefs=buildSet {
                     addAll(db.dao().configs().first().map {it.credentialRef})
@@ -197,27 +205,29 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
                     addAll(db.dao().speechServiceConfigs().first().map {it.credentialRef})
                 }
                 vault.pruneCredentials(retainedCredentialRefs)
+                dailyStore = DailyBackups(app, db, vault)
                 musicFiles=LocalMusicFiles(app,db)
                 musicFiles.prune()
                 repository=RoleRepository(db)
                 imageGenerationRepository=ImageGenerationRepository(db)
                 readingRepository=ReadingRepository(db)
                 playRepository=PlayRepository(db)
-                homeRepository=HomeRepository(db)
                 playCoordinator=PlayCoordinator(playRepository,service,vault,viewModelScope,
                     accessAllowed={privacy.state.value.canAccess&&state.value.play!=null},accessVersion={playEpoch})
                 launch {playCoordinator.errors.collect {reportFailure(it)}}
                 extensions=ExtensionRepository(db,vault)
                 toolPackages=ToolPkgRepository(db)
+                val mcpServices = McpServices(db.extensions()::extension, vault)
                 val toolDispatcher=ToolDispatcher(RoomToolInvocationStore(db),{permission->
                     if(ToolPkgAddress.isLocal(permission.endpoint))LocalToolPkgSession({toolPackages.load(permission)})
-                    else RemoteMcpSession(permission.endpoint,permission.credentialRef?.let {vault.read(it,permission.endpoint)},permission.timeoutMs)
+                    else mcpServices.open(permission)
                 },{call->val permit=privacy.permit();val answer=approvals.await(call);privacy.requirePermit(permit);answer},executionAllowed={privacy.state.value.canAccess},accessVersion={privacy.state.value.epoch})
-                coordinator=ChatCoordinator(RoomRequestStore(db),ToolChatService(service,toolDispatcher::execute),vault,viewModelScope,
+                coordinator=ChatCoordinator(RoomRequestStore(db, proactivePreferences::timeAwarenessEnabled),ToolChatService(service,mcpServices::modelName,toolDispatcher::execute),vault,viewModelScope,
                     accessAllowed={privacy.state.value.canAccess},accessVersion={privacy.state.value.epoch})
                 launch {db.extensions().extensions().collect {rows->_state.update {it.copy(extensions=rows)}}}
                 launch {db.toolpkgs().list().collect {rows->_state.update {it.copy(toolPackages=rows)}}}
-                launch { coordinator.running.collect { running -> _state.update { it.copy(thinking=running?.thinking==true,busyChat=running?.chatId,busyScope=running?.scope,busyGroup=running?.group) } } }
+                launch { coordinator.running.collect { running -> _state.update { it.copy(thinking=running?.thinking==true,busyChat=running?.chatId,busyScope=running?.scope,busyGroup=running?.group,followUpAnchor=running?.followUpAnchor) } } }
+                launch { coordinator.followUps.collect { items -> _state.update { it.copy(followUps=items) } } }
                 launch { coordinator.errors.collect { reportFailure(it,extensionErrorText(it)) } }
                 launch {
                     var initial=true
@@ -232,19 +242,9 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
                 launch {db.dao().speechServiceConfigs().collect {configs->_state.update {it.copy(speechServiceConfigs=configs)}}}
                 launch {db.groups().inbox().collect {rows->_state.update {it.copy(groupInbox=rows)}}}
                 launch { db.dao().inbox().collect { cards -> _state.update { it.copy(inbox=cards) } } }
-                launch {db.dao().completedReplyCount().collect {count->
-                    val wasPending=state.value.guidePending
-                    if(count>0&&!guidePreferences.getBoolean("onboarding-finished",false))guidePreferences.edit().putBoolean("onboarding-finished",true).apply()
-                    _state.update {it.copy(completedReplies=count,guidePending=if(count>0)false else it.guidePending)}
-                    if(count>0&&wasPending)notices.send("第一条完整回复已收到，新手引导完成。")
-                }}
-                val initialConfigs=db.dao().configs().first().size
-                val initialChats=db.dao().inbox().first().size
-                val initialReplies=db.dao().completedReplyCount().first()
-                val pending=!guidePreferences.getBoolean("onboarding-finished",false)&&initialReplies==0
-                _state.update { it.copy(ready=true,completedReplies=initialReplies,guidePending=pending,
-                    guideOpen=pending&&initialConfigs==0&&initialChats==0,proactiveMaster=proactivePreferences.enabled(),proactiveDailyLimit=proactivePreferences.dailyLimit()) }
+                _state.update { it.copy(ready=true,proactiveMaster=proactivePreferences.enabled(),proactiveDailyLimit=proactivePreferences.dailyLimit()) }
                 ProactiveScheduler.sync(app,proactivePreferences.enabled())
+                launch { observeDailyBackups() }
             } catch (_: Exception) { if(!privacy.state.value.loaded)privacy.storageFailed();_state.update { it.copy(fatal=true) } }
         }
     }
@@ -277,14 +277,14 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         job.start()
     }
     private fun onPrivacyClosed() {
-        homePositionSerial++;homePositionJob?.cancel();homePositionDraft=null
-        closeHome()
+        _state.update { it.copy(aiyuPreview=null, aiyuReceipt=null, aiyuError=null) }
+        momentDraftJob.getAndSet(null)?.cancel()
         closePlay()
         closeGroup();closeGroupEditor()
         stopMusic()
         _state.update {it.copy(musicImport=null)}
         actionJob?.cancel();extensionTestJob?.cancel();installJob?.cancel();imageGenerationJob?.cancel();readingProgressJob?.cancel()
-        synchronized(speechLock){activeVoiceConversation=null;voiceConversationJob?.cancel()}
+        endVoiceConversation()
         recordingJob?.cancel();voiceRecorder.cancel();speechJob?.cancel();pcmPlayer.stop()
         state.value.recordedVoice?.pcm?.fill(0)
         backupSnapshot=null
@@ -300,7 +300,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             else->s.backup
         })}
         approvals.pending.value?.let {approvals.answer(it.id,false)}
-        if(::coordinator.isInitialized)viewModelScope.launch {coordinator.cancel()}
+        if(::coordinator.isInitialized)viewModelScope.launch {coordinator.cancel(discardFollowUps = true)}
     }
     fun receiveExternalResult(block:()->Unit) {
         // Keep only the user-initiated picker result in memory; do not read/write content while locked.
@@ -384,7 +384,6 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun closeChat() {
-        closeHome()
         closePlay()
         stopMusic()
         stopMusic();endVoiceConversation();cancelVoiceCapture();stopSpeech()
@@ -526,7 +525,6 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun selectChat(scope: RoleAccessScope, id: String, focusMessageId: String?=null) {
         if(!privacy.state.value.canAccess)return
-        closeHome()
         closePlay()
         closeGroup()
         stopMusic();endVoiceConversation();cancelVoiceCapture();stopSpeech()
@@ -535,10 +533,16 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         messageImageTarget=null
         messageFileTarget=null
         pendingMessageExport=null
-        _state.update { it.copy(chatId=id,messages=emptyList(),attachments=emptyList(),materials=emptyList(),messageStickers=emptyList(),messageVoices=emptyList(),messageReactions=emptyList(),generatedImages=emptyList(),pendingImage=null,pendingMaterial=null,materialPreview=null,pendingSticker=null,messageExportPreview=null,memoryExtraction=null,toolInvocations=emptyList(),focusMessageId=focusMessageId,proactiveRequestIds=emptySet()) }
+        _state.update { it.copy(chatId=id,messages=emptyList(),attachments=emptyList(),materials=emptyList(),messageStickers=emptyList(),messageVoices=emptyList(),messageReactions=emptyList(),generatedImages=emptyList(),pendingImage=null,pendingMaterial=null,materialPreview=null,pendingSticker=null,messageExportPreview=null,memoryExtraction=null,toolInvocations=emptyList(),focusMessageId=focusMessageId,proactiveRequestIds=emptySet(),chatOpenings=emptyList()) }
         messagesJob=viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { repository.requireChat(scope,id) }
+                launch {
+                    try {
+                        val choices = withContext(Dispatchers.IO) { repository.chatOpenings(scope, id) }
+                        _state.update { if (it.scope == scope && it.chatId == id) it.copy(chatOpenings = choices) else it }
+                    } catch (e: ChatFailure) { reportFailure(e.code) }
+                }
                 launch {db.extensions().invocations(scope.roleId,scope.spaceId,id).collect {rows->
                     _state.update {if(it.scope==scope&&it.chatId==id)it.copy(toolInvocations=rows)else it}
                 }}
@@ -591,6 +595,23 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteMessages(scope:RoleAccessScope,chatId:String,messageIds:List<String>)=action {
         val detached=repository.deleteMessages(scope,chatId,messageIds)
         notices.send(if(detached>0)"消息已删除；相关记忆已解除来源关联。" else "消息已删除。")
+    }
+    fun recallText(scope: RoleAccessScope, message: MessageEntity, onEdit: (String) -> Unit) = action {
+        val permit = privacy.permit()
+        if (message.content.isBlank() || message.content.length > 12000) throw ChatFailure("INPUT")
+        db.withTransaction {
+            val current = state.value
+            if (current.scope != scope || current.chatId != message.chatId || current.busyChat != null ||
+                db.dao().message(scope.roleId,scope.spaceId,message.chatId,message.id) != message ||
+                !db.dao().plainUserMessage(scope.roleId, scope.spaceId, message.chatId, message.id)
+            ) throw ChatFailure("RECALL_TEXT")
+            repository.deleteMessages(scope, message.chatId, listOf(message.id))
+            privacy.requirePermit(permit)
+        }
+        withContext(Dispatchers.Main) {
+            privacy.requirePermit(permit)
+            if (state.value.scope == scope && state.value.chatId == message.chatId) onEdit(message.content)
+        }
     }
     fun translateMessage(scope:RoleAccessScope,chatId:String,messageId:String,onTranslated:(String)->Unit)=action {
         val permit=privacy.permit()
@@ -650,6 +671,36 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun resetPortrait(scope: RoleAccessScope,kind: String)=action { repository.savePortrait(scope,kind,null) }
+    fun personalProfile(): Flow<PersonalProfile?> = flow {
+        val permit = privacy.permit()
+        emitAll(db.dao().observeProfile().onEach { privacy.requirePermit(permit) })
+    }.flowOn(Dispatchers.IO)
+
+    fun ownMoments(): Flow<List<RoleMomentThread>> = flow {
+        val permit = privacy.permit()
+        emitAll(db.moments().mine().onEach { privacy.requirePermit(permit) })
+    }.flowOn(Dispatchers.IO)
+
+    fun readProfileAvatar(uri: Uri, done: (ByteArray) -> Unit) = action {
+        val permit = privacy.permit()
+        val input = getApplication<Application>().contentResolver.openInputStream(uri) ?: throw ChatFailure("IMAGE")
+        val avatar = input.use(LocalWallpaper::portrait)
+        withContext(Dispatchers.Main) {
+            privacy.requirePermit(permit)
+            done(avatar.bytes)
+        }
+    }
+
+    fun savePersonalProfile(name: String, bio: String, avatar: ByteArray?, done: () -> Unit) = action {
+        UserPersona.validate(name, bio, true)
+        db.dao().saveProfile(PersonalProfile(name = name, bio = bio, avatar = avatar))
+        withContext(Dispatchers.Main) { done() }
+    }
+
+    fun clearPersonalProfile(done: () -> Unit) = action {
+        db.dao().clearProfile()
+        withContext(Dispatchers.Main) { done() }
+    }
     fun beginPortraitPick(scope: RoleAccessScope,kind: String) { portraitTarget=scope to kind }
     fun readPortrait(uri: Uri?) {
         val target=portraitTarget;portraitTarget=null
@@ -676,6 +727,13 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         val chat=repository.createChat(scope,configId)
         withContext(Dispatchers.Main) { selectChat(scope,chat.id) }
     }
+    fun chooseChatOpening(scope: RoleAccessScope, chatId: String, expected: String, opening: String, onSaved: () -> Unit) = action {
+        if (state.value.scope != scope || state.value.chatId != chatId) throw ChatFailure("ACCESS")
+        repository.chooseChatOpening(scope, chatId, expected, opening)
+        withContext(Dispatchers.Main) {
+            if (state.value.scope == scope && state.value.chatId == chatId) onSaved()
+        }
+    }
     fun beginMessageImagePick(scope:RoleAccessScope,chatId:String){messageImageTarget=scope to chatId}
     fun readMessageImage(uri:Uri?) {
         val target=messageImageTarget;messageImageTarget=null
@@ -689,6 +747,36 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun dismissMessageImage(){_state.update {it.copy(pendingImage=null)}}
+    internal fun stageComposerImage(
+        scope: RoleAccessScope, chatId: String, config: ModelConfigData,
+        prepare: suspend () -> PreparedMessageImage
+    ) {
+        val epoch = privacy.state.value.epoch
+        action {
+            suspend fun verify() {
+                val chat = repository.requireChat(scope, chatId)
+                if (!config.visionEnabled || chat.configId != config.id || db.dao().config(config.id) != config)
+                    throw ChatFailure("MODEL_CONFIG_CHANGED")
+                privacy.withForegroundPermit(epoch) {
+                    val current = state.value
+                    if (current.scope != scope || current.chatId != chatId) throw ChatFailure("ACCESS")
+                    if (current.pendingImage != null || current.pendingMaterial != null || current.pendingSticker != null)
+                        throw ChatFailure("INPUT")
+                }
+            }
+            verify()
+            val image = prepare()
+            verify()
+            privacy.withForegroundPermit(epoch) {
+                _state.update { current ->
+                    if (current.scope != scope || current.chatId != chatId) throw ChatFailure("ACCESS")
+                    if (current.pendingImage != null || current.pendingMaterial != null || current.pendingSticker != null)
+                        throw ChatFailure("INPUT")
+                    current.copy(pendingImage = image)
+                }
+            }
+        }
+    }
     fun beginMessageFilePick(scope:RoleAccessScope,chatId:String){messageFileTarget=scope to chatId}
     fun readMessageFile(uri:Uri?) {
         val target=messageFileTarget;messageFileTarget=null
@@ -808,6 +896,15 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         val sticker=repository.selectSticker(scope,id)
         _state.update {current->if(current.scope==scope&&current.chatId!=null)current.copy(pendingSticker=sticker,pendingImage=null,pendingMaterial=null,materialPreview=null)else current}
     }
+    internal fun chooseStarCat(scope: RoleAccessScope, chatId: String, cat: StarCatSticker) = action {
+        repository.requireRole(scope)
+        val sticker = cat.toPrompt()
+        _state.update { current ->
+            if (current.scope == scope && current.chatId == chatId) {
+                current.copy(pendingSticker = sticker, pendingImage = null, pendingMaterial = null, materialPreview = null)
+            } else current
+        }
+    }
     fun dismissPendingSticker(){_state.update {it.copy(pendingSticker=null)}}
     fun setStickerFavorite(scope:RoleAccessScope,id:String,favorite:Boolean)=action {repository.setStickerFavorite(scope,id,favorite)}
     fun deleteSticker(scope:RoleAccessScope,id:String)=action {
@@ -824,6 +921,12 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         if(activeVoiceConversation?.let {it.scope==scope&&it.chatId==id}==true)endVoiceConversation()
         cancelImageGenerationFor(scope,id)
         playCoordinator.mutateRole(scope,id) {coordinator.mutate(scope,id) { repository.deleteChat(scope,id,memoryDisposition) }}
+        proactivePreferences.clearContact(scope)
+        ProactiveScheduler.sync(getApplication(), proactivePreferences.enabled())
+        uiPreferences.clearChatStatisticsOrigin(scope)
+        getApplication<Application>().getSharedPreferences("private-send", android.content.Context.MODE_PRIVATE)
+            .edit().remove("merge-seconds-$id").apply()
+        coordinator.discardFollowUps(scope, id)
         withContext(Dispatchers.Main) {
             if(state.value.scope==scope && state.value.chatId==id) {
                 messagesJob?.cancel(); _state.update { it.copy(chatId=null,messages=emptyList(),attachments=emptyList(),materials=emptyList(),messageStickers=emptyList(),messageVoices=emptyList(),messageReactions=emptyList(),generatedImages=emptyList(),pendingImage=null,pendingMaterial=null,materialPreview=null,pendingSticker=null,toolInvocations=emptyList(),proactiveRequestIds=emptySet()) }
@@ -849,6 +952,24 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } else notices.send("请先停止当前生成，再发送新消息。")
         }
+    }
+    fun queueFollowUp(text: String, anchor: String, onQueued: () -> Unit) {
+        val scope = state.value.scope ?: return
+        val chatId = state.value.chatId ?: return
+        action {
+            val current = state.value
+            if (current.scope != scope || current.chatId != chatId) throw ChatFailure("ACCESS")
+            if (current.pendingImage != null || current.pendingMaterial != null || current.pendingSticker != null) throw ChatFailure("INPUT")
+            if (coordinator.queueFollowUp(scope, chatId, anchor, text.trim())) {
+                withContext(Dispatchers.Main) {
+                    if (state.value.scope == scope && state.value.chatId == chatId) onQueued()
+                }
+            } else notices.send("当前回复已结束，或这段对话已有待发消息。")
+        }
+    }
+    fun withdrawFollowUp(followUp: QueuedFollowUp) = action {
+        if (state.value.scope != followUp.scope || state.value.chatId != followUp.chatId) throw ChatFailure("ACCESS")
+        if (!coordinator.withdrawFollowUp(followUp)) notices.send("待发消息的状态已变化。")
     }
     fun sendVoice(onAccepted: ()->Unit) {
         if(activeVoiceConversation!=null){notices.trySend(errorText("SPEECH_BUSY"));return}
@@ -921,15 +1042,12 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.Main){saved()}
         notices.send(if(enabled)"用户面具已启用，从这个角色的下一次请求生效。"else"用户面具已保存为关闭，新请求不再注入；已有聊天历史保持不变。")
     }
-    fun openGuide(){_state.update {it.copy(guideOpen=true)}}
-    fun closeGuide(permanent:Boolean=false){
-        if(permanent)guidePreferences.edit().putBoolean("onboarding-finished",true).apply()
-        _state.update {it.copy(guideOpen=false,guidePending=if(permanent)false else it.guidePending)}
-    }
-    fun previewDiagnostic(code:String="NONE") {
+    fun previewDiagnostic(code:String):DiagnosticReport {
         val current=state.value
-        _state.update {it.copy(diagnostic=SupportDiagnostics.create(code,System.currentTimeMillis(),com.ai.assistance.operit.BuildConfig.VERSION_NAME,
-            android.os.Build.VERSION.SDK_INT,current.configs.size,current.roles.size,current.inbox.size,current.busyChat!=null,current.configs.map {config->config.provider}))}
+        val report=SupportDiagnostics.create(code,System.currentTimeMillis(),com.ai.assistance.operit.BuildConfig.VERSION_NAME,
+            android.os.Build.VERSION.SDK_INT,current.configs.size,current.roles.size,current.inbox.size,current.busyChat!=null,current.configs.map {config->config.provider})
+        _state.update {it.copy(diagnostic=report)}
+        return report
     }
     fun relationships(scope:RoleAccessScope):Flow<RelationshipData> = flow {
         privacy.permit();repository.requireRole(scope)
@@ -957,6 +1075,10 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
     fun setConversationMode(role:RoleEntity,mode:String,saved:()->Unit)=relationshipAction {
         if(mode=="raw")ProactiveRuntime.cancel(role.scope())
         repository.setConversationMode(role.scope(),role.version,mode)
+        if (mode == "raw") {
+            proactivePreferences.clearContact(role.scope())
+            ProactiveScheduler.sync(getApplication(), proactivePreferences.enabled())
+        }
         withContext(Dispatchers.Main){saved()}
         notices.send(if(mode=="raw")"已启用原味模型并关闭该角色的主动消息，从下一次发送或重试生效。"else"已恢复角色模式，从下一次发送或重试使用已保存的角色设定。")
     }
@@ -964,9 +1086,9 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         val permit=privacy.permit()
         val resolved=db.withTransaction {
             val role=repository.requireRole(scope);val chat=repository.requireChat(scope,chatId)
-            RequestContext.resolve(scope,role,chat,db.dao().history(scope.roleId,scope.spaceId,chatId),text,
+            RequestContext.resolve(scope,db.chatIdentity(role),chat,db.dao().history(scope.roleId,scope.spaceId,chatId),text,
                 db.worldbook().read(scope.roleId,scope.spaceId),db.relationships().read(scope.roleId,scope.spaceId),
-                memories=db.memories().read(scope.roleId,scope.spaceId))
+                memories=db.memories().read(scope.roleId,scope.spaceId),timeAware=proactivePreferences.timeAwarenessEnabled(scope))
         }
         privacy.requirePermit(permit)
         withContext(Dispatchers.Main){ready(resolved)}
@@ -990,6 +1112,12 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.Main){saved()}
         notices.send("记忆已保存，从下一次发送或重试生效。")
     }
+    fun deleteSelectedMemories(scope: RoleAccessScope, entries: List<MemoryEntry>, done: () -> Unit) = memoryAction {
+        MemoryRepository(db).deleteSelected(scope, entries)
+        withContext(Dispatchers.Main) { done() }
+        notices.send("已删除 ${entries.size} 条记忆，原聊天保留。")
+    }
+
     fun deleteMemory(scope:RoleAccessScope,entry:MemoryEntry)=memoryAction {
         MemoryRepository(db).delete(scope,entry)
         notices.send("记忆已删除，已有聊天内容保持不变。")
@@ -1014,7 +1142,10 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             if(user.state!=MessageState.COMPLETE||user.content.isBlank())throw ChatFailure("MEMORY_SOURCE_CHANGED")
             if(user.content.length+current.content.length>MemoryExtractions.SOURCE_LIMIT)throw ChatFailure("MEMORY_SOURCE_LIMIT")
             val config=db.dao().config(chat.configId)?:throw ChatFailure("MEMORY_SOURCE_CHANGED")
-            FrozenMemoryExtraction(role=role.copy(),config=config.copy(),source=MemoryExtractionSource(scope,chat.id,current.requestId,user.id,current.id,user.content,current.content,current.createdAt))
+            val mode = PrivateChatContextJson.decode(chat.privateContextJson).settings.mode
+            if (mode == ChatContextMode.DYNAMIC) throw ChatFailure("CONTEXT_DYNAMIC_MEMORY")
+            FrozenMemoryExtraction(role=role.copy(),config=config.copy(),contextMode=mode,
+                source=MemoryExtractionSource(scope,chat.id,current.requestId,user.id,current.id,user.content,current.content,current.createdAt))
         }
         _state.update {it.copy(memoryExtraction=MemoryExtractionUi("CONFIRM",frozen))}
     }
@@ -1025,6 +1156,8 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         db.withTransaction {
             val role=repository.requireRole(frozen.source.scope)
             val chat=repository.requireChat(frozen.source.scope,frozen.source.chatId)
+            if (PrivateChatContextJson.decode(chat.privateContextJson).settings.mode != frozen.contextMode)
+                throw ChatFailure("MEMORY_SOURCE_CHANGED")
             val config=db.dao().config(chat.configId)?:throw ChatFailure("MEMORY_SOURCE_CHANGED")
             val user=db.dao().message(frozen.source.scope.roleId,frozen.source.scope.spaceId,chat.id,frozen.source.userMessageId)
             val assistant=db.dao().message(frozen.source.scope.roleId,frozen.source.scope.spaceId,chat.id,frozen.source.assistantMessageId)
@@ -1056,21 +1189,97 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun confirmMemoryCandidates(candidates:List<MemoryCandidate>)=memoryAction {
         val ui=state.value.memoryExtraction?.takeIf {it.stage=="PREVIEW"}?:throw ChatFailure("MEMORY_SOURCE_CHANGED")
-        MemoryRepository(db).saveExtracted(ui.frozen,candidates,ui.completedAt?:throw ChatFailure("MEMORY_SOURCE_CHANGED"))
+        val mode = PrivateChatContexts(db).confirmExtraction(ui.frozen, candidates,
+            ui.completedAt ?: throw ChatFailure("MEMORY_SOURCE_CHANGED"))
         _state.update {current->if(current.memoryExtraction?.frozen?.id==ui.frozen.id)current.copy(memoryExtraction=null)else current}
-        notices.send("已保存 ${candidates.size} 条确认记忆，从下一次发送或重试生效。")
+        notices.send(when (mode) {
+            ChatContextMode.MIXED -> "已暂存 ${candidates.size} 条记忆。可在「上下文管理」中查看并总结。"
+            ChatContextMode.ROLLING -> "已保存 ${candidates.size} 条确认记忆，从下一次发送或重试生效。"
+            ChatContextMode.DYNAMIC -> throw ChatFailure("CONTEXT_DYNAMIC_MEMORY")
+        })
     }
     fun previewMemories(scope:RoleAccessScope,chatId:String,text:String,ready:(RequestContext.Resolved)->Unit)=memoryAction {
         val permit=privacy.permit()
         val resolved=db.withTransaction {
             val role=repository.requireRole(scope);val chat=repository.requireChat(scope,chatId)
-            RequestContext.resolve(scope,role,chat,db.dao().history(scope.roleId,scope.spaceId,chatId),text,
+            RequestContext.resolve(scope,db.chatIdentity(role),chat,db.dao().history(scope.roleId,scope.spaceId,chatId),text,
                 db.worldbook().read(scope.roleId,scope.spaceId),db.relationships().read(scope.roleId,scope.spaceId),
-                memories=db.memories().read(scope.roleId,scope.spaceId))
+                memories=db.memories().read(scope.roleId,scope.spaceId),timeAware=proactivePreferences.timeAwarenessEnabled(scope))
         }
         privacy.requirePermit(permit)
         withContext(Dispatchers.Main){ready(resolved)}
     }
+    internal fun observeChatStatistics(scope: RoleAccessScope, chatId: String): Flow<ChatStatistics> =
+        db.observeChatStatistics(privacy, scope, chatId)
+
+    internal fun applyMomentChange(change: RoleMomentChange, done: () -> Unit = {}) = momentAction(done) {
+        db.applyMomentChange(change, privacy.permit())
+    }
+
+    internal fun observeRoleMoments(scope: RoleAccessScope): Flow<List<RoleMomentThread>> = flow {
+        val permit = privacy.permit()
+        repository.requireRole(scope)
+        emitAll(db.moments().observe(scope.roleId, scope.spaceId).onEach { privacy.requirePermit(permit) })
+    }
+
+    private suspend fun momentConfigIds(role: RoleEntity): List<String> =
+        listOfNotNull(role.defaultConfigId, db.dao().privateChat(role.id, role.spaceId)?.configId).distinct()
+
+    internal suspend fun roleMomentDraftSources(scope: RoleAccessScope): List<RoleMomentDraftSource> = withContext(Dispatchers.IO) {
+        val permit = privacy.permit()
+        db.withTransaction {
+            val role = repository.requireRole(scope)
+            momentConfigIds(role).map { id ->
+                val config = db.dao().config(id) ?: throw ChatFailure("MOMENT_SOURCE_CHANGED")
+                RoleMomentDraftSource(role, config, permit)
+            }.also { privacy.requirePermit(permit) }
+        }
+    }
+
+    internal suspend fun generateRoleMomentDraft(request: RoleMomentDraftRequest): String {
+        val job = currentCoroutineContext().job
+        val source = request.source
+        privacy.withForegroundPermit(source.privacyEpoch) {
+            job.ensureActive()
+            if (!momentDraftJob.compareAndSet(null, job)) throw ChatFailure("MODEL_GENERATION_BUSY")
+        }
+        try {
+            return withContext(Dispatchers.IO) {
+                withModelGeneration("moment:${request.id}", "MODEL_GENERATION_BUSY") {
+                    db.withTransaction { db.requireCurrentMomentDraft(request) }
+                    val key = vault.read(source.config.credentialRef, source.config.endpoint)
+                    privacy.withForegroundPermit(source.privacyEpoch) { job.ensureActive() }
+                    generateRoleMomentText(service, request, key).also { privacy.requirePermit(source.privacyEpoch) }
+                }
+            }
+        } finally {
+            momentDraftJob.compareAndSet(job, null)
+        }
+    }
+
+    private fun momentAction(done: () -> Unit = {}, change: suspend RoleMomentDao.() -> Unit) = action {
+        val permit = privacy.permit()
+        db.withTransaction {
+            privacy.requirePermit(permit)
+            db.moments().change()
+            privacy.requirePermit(permit)
+        }
+        withContext(Dispatchers.Main) { privacy.requirePermit(permit); done() }
+    }
+
+    internal fun likeRoleMoment(scope: RoleAccessScope, id: String, liked: Boolean) = momentAction {
+        if (setLiked(scope.roleId, scope.spaceId, id, liked) != 1) throw ChatFailure("MOMENT_CHANGED")
+    }
+
+    internal fun deleteRoleMoment(scope: RoleAccessScope, id: String, deleted: () -> Unit) = momentAction(deleted) {
+        if (delete(scope.roleId, scope.spaceId, id) != 1) throw ChatFailure("MOMENT_CHANGED")
+    }
+
+    internal fun deleteRoleMomentComment(scope: RoleAccessScope, momentId: String, commentId: String, deleted: () -> Unit) =
+        momentAction(deleted) {
+            if (deleteComment(scope.roleId, scope.spaceId, momentId, commentId) != 1) throw ChatFailure("MOMENT_CHANGED")
+        }
+
     fun diaries(scope:RoleAccessScope):Flow<DiaryData> = flow {
         privacy.permit();repository.requireRole(scope)
         emitAll(db.diaries().observe(scope.roleId,scope.spaceId).map {DiaryData(it)})
@@ -1331,8 +1540,8 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         val permit=privacy.permit()
         val resolved=db.withTransaction {
             val role=repository.requireRole(scope);val chat=repository.requireChat(scope,chatId)
-            RequestContext.resolve(scope,role,chat,db.dao().history(scope.roleId,scope.spaceId,chatId),text,db.worldbook().read(scope.roleId,scope.spaceId),db.relationships().read(scope.roleId,scope.spaceId),
-                memories=db.memories().read(scope.roleId,scope.spaceId))
+            RequestContext.resolve(scope,db.chatIdentity(role),chat,db.dao().history(scope.roleId,scope.spaceId,chatId),text,db.worldbook().read(scope.roleId,scope.spaceId),db.relationships().read(scope.roleId,scope.spaceId),
+                memories=db.memories().read(scope.roleId,scope.spaceId),timeAware=proactivePreferences.timeAwarenessEnabled(scope))
         }
         privacy.requirePermit(permit)
         withContext(Dispatchers.Main){ready(resolved)}
@@ -1404,7 +1613,18 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         if(activeVoiceConversation?.scope==scope)endVoiceConversation()
         cancelImageGenerationFor(scope,null)
         val reminderIds=db.planner().readPlanner(scope.roleId,scope.spaceId).map {it.id}
+        val chatToDelete = db.dao().privateChat(scope.roleId, scope.spaceId)
         playCoordinator.mutateRole(scope) {coordinator.mutateRoleAndGroups(scope,{group->db.groups().forRole(scope.roleId,scope.spaceId).any {it.value().scope==group}}) { repository.deleteRole(scope) }}
+        uiPreferences.clearChatStatisticsOrigin(scope)
+        RoleVoicePreferences(getApplication<Application>()).clear(scope)
+        com.ai.assistance.operit.api.image.RoleImagePreferences(getApplication<Application>()).clear(scope)
+        proactivePreferences.clearRole(scope)
+        ProactiveScheduler.sync(getApplication(), proactivePreferences.enabled())
+        chatToDelete?.let { removed ->
+            getApplication<Application>().getSharedPreferences("private-send", android.content.Context.MODE_PRIVATE)
+                .edit().remove("merge-seconds-${removed.id}").apply()
+        }
+        coordinator.discardFollowUps(scope)
         musicFiles.prune()
         reminderIds.forEach {ReminderScheduler.cancel(getApplication(),it)}
         withContext(Dispatchers.Main) {
@@ -1447,6 +1667,89 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.Main){saved(role)}
         notices.send("已导入角色卡；世界书条目默认关闭，可在角色里逐条启用。")
     }
+    fun readAiyu(uris: List<Uri>) = action {
+        val permit = privacy.permit()
+        val resolver = getApplication<Application>().contentResolver
+        val sources = try {
+            AiyuArchive.readSelection(uris) { uri ->
+                privacy.requirePermit(permit)
+                resolver.openInputStream(uri)
+            }
+        } catch (error: AiyuFormat) {
+            notices.send(error.reason)
+            return@action
+        }
+        val preview = AiyuPreview(sources)
+        _state.update {
+            privacy.requirePermit(permit)
+            it.copy(aiyuPreview=preview, aiyuError=null, aiyuReceipt=null)
+        }
+    }
+
+    fun closeAiyu() {
+        if (!state.value.working) _state.update { it.copy(aiyuPreview=null, aiyuError=null, aiyuReceipt=null) }
+    }
+
+    fun importAiyu(preview: AiyuPreview, plan: AiyuImport) = action {
+        val permit = privacy.permit()
+        require(state.value.aiyuPreview === preview)
+        if (plan.target is AiyuTarget.Create) require(preview.cards.any { it === plan.target.source })
+        if (plan.chat != null) require(preview.chats.any { it === plan.chat })
+        if (plan.memories != null) require(preview.memories.any { it === plan.memories })
+        try {
+            val receipt = AiyuImporter(db).commit(plan) { privacy.requirePermit(permit) }
+            _state.update {
+                privacy.requirePermit(permit)
+                it.copy(aiyuPreview=null, aiyuError=null, aiyuReceipt=receipt)
+            }
+        } catch (error: AiyuFormat) {
+            _state.update { it.copy(aiyuError=error.reason) }
+        } catch (error: ChatFailure) {
+            privacy.requirePermit(permit)
+            _state.update { it.copy(aiyuError=errorText(error.code)) }
+        } catch (_: IllegalArgumentException) {
+            _state.update { it.copy(aiyuError="所选人设或记忆未通过星语校验，未写入数据。") }
+        }
+    }
+
+    private var aiyuExport: Pair<RoleAccessScope, AiyuExport>? = null
+
+    fun beginAiyuExport(scope: RoleAccessScope, type: AiyuExport) {
+        privacy.permit()
+        aiyuExport = scope to type
+    }
+
+    fun writeAiyu(uri: Uri?) {
+        val (scope, type) = aiyuExport ?: return
+        aiyuExport = null
+        if (uri == null) return
+        action {
+            val permit = privacy.permit()
+            try {
+                val bytes = db.withTransaction {
+                    repository.requireRole(scope)
+                    when (type) {
+                        AiyuExport.CHAT -> {
+                            val chat = db.dao().privateChat(scope.roleId, scope.spaceId) ?: throw ChatFailure("NO_CHAT")
+                            AiyuArchive.exportChat(db.dao().history(scope.roleId, scope.spaceId, chat.id))
+                        }
+                        AiyuExport.MEMORIES -> AiyuArchive.exportMemories(db.memories().read(scope.roleId, scope.spaceId))
+                    }
+                }
+                privacy.requirePermit(permit)
+                getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use {
+                    privacy.requirePermit(permit)
+                    it.write(bytes)
+                } ?: throw ChatFailure("FILE")
+                notices.send("已导出${type.label} JSON。")
+            } catch (error: AiyuFormat) {
+                notices.send(error.reason)
+            } catch (_: java.io.IOException) {
+                throw ChatFailure("FILE")
+            }
+        }
+    }
+
     fun readChatLog(uri: Uri) = action {
         val scope=state.value.scope ?: throw ChatFailure("NO_ROLE")
         val bytes=try {
@@ -1515,6 +1818,9 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun proactive(scope:RoleAccessScope):Flow<ProactiveData> = combine(db.proactive().observeSetting(scope.roleId,scope.spaceId),db.dao().chats(scope.roleId,scope.spaceId)){setting,chats->ProactiveData(setting,chats)}
+    fun lastContactMessage(setting: ProactiveRoleSetting) =
+        db.proactive().observeLastContactMessage(setting.roleId, setting.spaceId, setting.chatId)
+
     fun setProactiveMaster(enabled:Boolean,dailyLimit:Int)=action {
         require(dailyLimit in 1..10)
         if(enabled&&!ProactiveScheduler.hasNotificationPermission(getApplication()))throw ChatFailure("PROACTIVE_DISABLED")
@@ -1528,15 +1834,21 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         _state.update {it.copy(proactiveMaster=enabled,proactiveDailyLimit=dailyLimit)}
         notices.send(if(enabled)"主动消息总开关已开启；系统仍可能因后台限制推迟。" else "主动消息总开关已关闭，正在运行的后台请求已停止。")
     }
-    fun previewProactiveNotification()=action {ProactiveScheduler.notify(getApplication(),true);notices.send("已发送隐私通知预览。")}
-    fun saveProactive(scope:RoleAccessScope,enabled:Boolean,chatId:String,configId:String,quietStart:Int,quietEnd:Int,intervalHours:Int,
-        dailyLimit:Int,expectedVersion:Long?,done:()->Unit)=action {
+    fun previewProactiveNotification()=action {
+        ProactiveScheduler.post(getApplication(), "星语 · 示例伙伴", "这是锁屏通知预览，今天过得怎么样？", null, preview = true)
+        notices.send("已发送通知预览。")
+    }
+    fun saveProactive(scope:RoleAccessScope,enabled:Boolean,chatId:String?,configId:String,quietStart:Int,quietEnd:Int,intervalHours:Int,
+        dailyLimit:Int,expectedVersion:Long?,done:(String)->Unit)=action {
         if(enabled&&!ProactiveScheduler.hasNotificationPermission(getApplication()))throw ChatFailure("PROACTIVE_DISABLED")
         if(!enabled)ProactiveRuntime.cancel(scope)
-        ProactiveRepository(db).save(scope,enabled,chatId,configId,quietStart,quietEnd,intervalHours,dailyLimit,expectedVersion)
-        if(proactivePreferences.enabled())ProactiveScheduler.sync(getApplication(),true)
-        withContext(Dispatchers.Main){done()}
-        notices.send(if(enabled)"这个角色的主动消息已开启。" else "这个角色的主动消息已关闭。")
+        val saved = ProactiveRepository(db).save(scope,enabled,chatId,configId,quietStart,quietEnd,intervalHours,dailyLimit,expectedVersion)
+        withContext(Dispatchers.Main){done(saved.chatId)}
+        notices.send(when {
+            !enabled -> "这个角色的主动消息已关闭。"
+            !proactivePreferences.enabled() -> "已保存角色设置。总开关关闭期间不会主动联系。"
+            else -> "已开启主动消息，等到空闲时段后角色就可以联系你。"
+        })
     }
     suspend fun availableModels(configId:String?,endpoint:String,key:String):List<AvailableModel> {
         val permit=privacy.permit()
@@ -1594,7 +1906,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         }
         if(config.credentialRef !in retainedRefs)vault.removeCredential(config.credentialRef)
         withContext(Dispatchers.Main){onDeleted()}
-        notices.send("模型渠道已删除。")
+        notices.send("模型服务已删除。")
     }
     fun testConnection(config: ModelConfigData) = action {
         if(state.value.testing) return@action
@@ -1688,39 +2000,92 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         voiceRecorder.cancel();job?.cancel()
         discardVoiceCapture(_state)
     }
-    fun dismissRecordedVoice(){state.value.recordedVoice?.pcm?.fill(0);_state.update {it.copy(recordedVoice=null)}}
-    fun transcribeVoice(configId:String) {
+    fun dismissRecordedVoice() {
+        _state.getAndUpdate { it.copy(recordedVoice = null) }.recordedVoice?.pcm?.fill(0)
+    }
+
+    internal fun deviceSpeechIssue(recordedAudio: Boolean) = deviceSpeech.unavailableReason(recordedAudio)
+
+    internal suspend fun recognizeDeviceSpeech(
+        target: DeviceSpeechTarget, permit: Long, stop: Deferred<Unit>,
+        onReady: () -> Unit, onVolume: (Float) -> Unit, onPartial: (String) -> Unit, onFinishing: () -> Unit
+    ): String = coroutineScope {
+        // 本机测试、听写与录音预览也占用原有的语音会话，锁定和切换聊天可以统一停止。
+        val owner = currentCoroutineContext().job
+        privacy.withForegroundPermit(permit) { target.requireCurrent(state.value) }
+        synchronized(speechLock) {
+            val current = state.value
+            if (musicJob != null || recordingJob != null || speechJob != null || voiceConversationJob != null ||
+                activeVoiceConversation != null || current.working || current.busyChat != null || current.generatingImageId != null
+            ) throw ChatFailure("SPEECH_BUSY")
+            speechJob = owner
+            _state.update { it.copy(transcribingVoice = true) }
+        }
+        try {
+            owner.ensureActive()
+            val recording = target.recording
+            val text = if (recording == null) {
+                deviceSpeech.dictate(stop, onReady, onVolume, onPartial, onFinishing)
+            } else {
+                deviceSpeech.transcribe(recording, onPartial)
+            }
+            owner.ensureActive()
+            privacy.withForegroundPermit(permit) { target.requireCurrent(state.value) }
+            text
+        } finally {
+            synchronized(speechLock) {
+                if (speechJob === owner) {
+                    speechJob = null
+                    _state.update { it.copy(transcribingVoice = false) }
+                }
+            }
+        }
+    }
+
+    fun transcribeVoice(confirmed:VoiceRecognition.Online) {
         val permit=try {privacy.permit()}catch(_:ChatFailure){notices.trySend("请先解锁应用。");return}
-        val recording=state.value.recordedVoice?:return
+        val preview = state.value
+        val recording = preview.recordedVoice ?: return
+        val scope = preview.scope ?: return
+        val chatId = preview.chatId ?: return
+        fun requirePreview(): Unit = privacy.withForegroundPermit(permit) {
+            // 等待数据库或服务期间，预览可能已经被丢弃、锁定或切换到了其他聊天。
+            val current = state.value
+            if (current.scope != scope || current.chatId != chatId || current.recordedVoice !== recording) {
+                throw ChatFailure("ACCESS")
+            }
+        }
         val job=synchronized(speechLock) {
             if(musicJob!=null||recordingJob!=null||speechJob!=null||voiceConversationJob!=null||activeVoiceConversation!=null||state.value.busyChat!=null||state.value.generatingImageId!=null||state.value.working){notices.trySend(errorText("SPEECH_BUSY"));return}
             val created=viewModelScope.launch(Dispatchers.IO,start=CoroutineStart.LAZY) {
                 try {
-                    _state.update {it.copy(transcribingVoice=true)}
-                    val config=db.dao().speechServiceConfig(configId)?.copy()?.also(SpeechServices::validateConfig)?:throw ChatFailure("SPEECH_CONFIG")
-                    if(config.kind!=SpeechServices.TRANSCRIPTION)throw ChatFailure("SPEECH_CONFIG")
+                    val config=db.dao().speechServiceConfig(confirmed.config.id)
+                    if(config==null||config!=confirmed.config||config.kind!=SpeechServices.TRANSCRIPTION)throw ChatFailure("SPEECH_CONFIG")
+                    SpeechServices.validateConfig(config)
                     val text=withModelGeneration("transcription:${UUID.randomUUID()}","SPEECH_BUSY") {
+                        currentCoroutineContext().ensureActive()
+                        requirePreview()
                         val key=vault.read(config.credentialRef,config.endpoint)
                         speechService.transcribe(config,key,recording)
                     }
-                    privacy.requirePermit(permit);currentCoroutineContext().ensureActive();draftInsertions.send(text)
-                    recording.pcm.fill(0);_state.update {it.copy(recordedVoice=null)}
+                    withContext(Dispatchers.Main.immediate) {
+                        requirePreview()
+                        if (!draftInsertions.trySend(text).isSuccess) throw ChatFailure("SPEECH_BUSY")
+                        dismissRecordedVoice()
+                    }
                     notices.send("识别文字已放入输入框，请编辑确认后再发送。")
                 } catch(e:CancellationException){throw e}
                   catch(e:ChatFailure){reportFailure(e.code)}
                   catch(_:Exception){reportFailure("SPEECH_PROTOCOL")}
             }
             speechJob=created
-            created.invokeOnCompletion {synchronized(speechLock){if(speechJob===created)speechJob=null;_state.update {it.copy(transcribingVoice=false)}}}
+            _state.update { it.copy(transcribingVoice = true) }
+            created.invokeOnCompletion {synchronized(speechLock){if(speechJob===created){speechJob=null;_state.update {it.copy(transcribingVoice=false)}}}}
             created
         }
         job.start()
     }
-    fun speakMessage(scope:RoleAccessScope,messageId:String,configId:String,output:CommunicationDevice) {
-        val chatId=state.value.chatId?:return
-        speakMessages(scope,chatId,listOf(messageId),configId,output)
-    }
-    fun speakMessages(scope:RoleAccessScope,chatId:String,messageIds:List<String>,configId:String,output:CommunicationDevice) {
+    fun speakMessages(scope:RoleAccessScope,chatId:String,messageIds:List<String>,voice:RoleSpeechVoice,output:CommunicationDevice) {
         val permit=try {privacy.permit()}catch(_:ChatFailure){notices.trySend("请先解锁应用。");return}
         val ids=messageIds.distinct()
         if(ids.isEmpty()||state.value.scope!=scope||state.value.chatId!=chatId||!privacy.state.value.foreground){notices.trySend(errorText("ACCESS"));return}
@@ -1731,8 +2096,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
                     val messages=ids.map {id->db.dao().message(scope.roleId,scope.spaceId,chatId,id)?:throw ChatFailure("ACCESS")}
                     if(messages.any {it.kind !in setOf("assistant","user")||it.state!=MessageState.COMPLETE||it.content.isBlank()})throw ChatFailure("ACCESS")
                     messages.forEach {SpeechServices.validateSpeechText(it.content)}
-                    val config=db.dao().speechServiceConfig(configId)?.copy()?.also(SpeechServices::validateConfig)?:throw ChatFailure("SPEECH_CONFIG")
-                    if(config.kind!=SpeechServices.SYNTHESIS)throw ChatFailure("SPEECH_CONFIG")
+                    val config=voice.resolve(scope,db.dao().speechServiceConfig(voice.service.id))
                     privacy.requirePermit(permit);currentCoroutineContext().ensureActive()
                     communicationRoutes.withOutputRoute(output) {checkRoute->
                     for(message in messages) {
@@ -1766,6 +2130,9 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
     fun stopSpeech(){pcmPlayer.stop();synchronized(speechLock){speechJob}?.cancel()}
     private fun voiceConversationActive(id:String)=synchronized(speechLock){activeVoiceConversation?.id==id}
     private fun transitionVoiceConversation(id:String,event:VoiceConversationEvent,transcript:String?=null,reply:String?=null,errorCode:String?=null) {
+        if (event == VoiceConversationEvent.CAPTURE_READY) synchronized(speechLock) {
+            activeVoiceConversation?.takeIf { it.id == id }?.connected?.set(true)
+        }
         _state.update {current->
             val ui=current.voiceConversation
             if(ui?.id!=id)current else {
@@ -1789,26 +2156,23 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         val created=viewModelScope.launch(Dispatchers.IO,start=CoroutineStart.LAZY) {
             try {
                 communicationRoutes.withRoute(session.output,session.input,session.routeFailure) {requireRoute->
-                val binding=CommunicationAudioBinding(session.input,session.output,requireRoute)
-                while(voiceConversationActive(session.id)) {
-                    privacy.requirePermit(session.privacyPermit)
-                    currentCoroutineContext().ensureActive()
-                    voiceRecorder.prepare()
-                    var recording:RecordedVoice?=null
-                    try {
-                        recording=voiceRecorder.record(binding) {
-                            privacy.requirePermit(session.privacyPermit)
-                            if(!voiceConversationActive(session.id))throw CancellationException("Voice session ended")
-                            transitionVoiceConversation(session.id,VoiceConversationEvent.CAPTURE_READY)
+                    val binding=CommunicationAudioBinding(session.input,session.output,requireRoute)
+                    while(voiceConversationActive(session.id)) {
+                        privacy.requirePermit(session.privacyPermit)
+                        currentCoroutineContext().ensureActive()
+                        voiceRecorder.prepare()
+                        val text = recognizeConversationTurn(
+                            _state, voiceRecorder, session.transcription, binding, session.autoPause,
+                            session.id, privacy, session.privacyPermit,
+                            transition = { transitionVoiceConversation(session.id, it) }
+                        ) { config, recording ->
+                            withModelGeneration("voice-transcription:${session.id}:${state.value.voiceConversation?.turn}","SPEECH_BUSY") {
+                                val key = vault.read(config.credentialRef, config.endpoint)
+                                speechService.transcribe(config, key, recording)
+                            }
                         }
                         privacy.requirePermit(session.privacyPermit);currentCoroutineContext().ensureActive()
-                        transitionVoiceConversation(session.id,VoiceConversationEvent.CAPTURED)
-                        val text=withModelGeneration("voice-transcription:${session.id}:${state.value.voiceConversation?.turn}","SPEECH_BUSY") {
-                            val key=vault.read(session.transcription.credentialRef,session.transcription.endpoint)
-                            speechService.transcribe(session.transcription,key,requireNotNull(recording))
-                        }
-                        recording.pcm.fill(0);recording=null
-                        privacy.requirePermit(session.privacyPermit);currentCoroutineContext().ensureActive()
+                        if(!voiceConversationActive(session.id))throw CancellationException("Voice session ended")
                         transitionVoiceConversation(session.id,VoiceConversationEvent.TRANSCRIBED,transcript=text)
                         val response=coordinator.sendAndAwait(session.scope,session.chatId,text)
                         privacy.requirePermit(session.privacyPermit);currentCoroutineContext().ensureActive()
@@ -1831,8 +2195,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
                         } finally {pcm.fill(0)}
                         privacy.requirePermit(session.privacyPermit);currentCoroutineContext().ensureActive()
                         transitionVoiceConversation(session.id,VoiceConversationEvent.TURN_FINISHED)
-                    } finally {recording?.pcm?.fill(0)}
-                }
+                    }
                 }
             } catch(e:CancellationException){throw e}
               catch(e:ChatFailure){
@@ -1853,17 +2216,22 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         created.invokeOnCompletion {synchronized(speechLock){if(voiceConversationJob===created)voiceConversationJob=null}}
         created.start()
     }
-    fun startVoiceConversation(scope:RoleAccessScope,chatId:String,transcriptionConfigId:String,synthesisConfigId:String,input:CommunicationDevice,output:CommunicationDevice) {
+    fun startVoiceConversation(scope:RoleAccessScope,chatId:String,transcription:VoiceRecognition,voice:RoleSpeechVoice,input:CommunicationDevice,output:CommunicationDevice,autoPause:Boolean=false) {
         if(!communicationPairSupported(input,output,android.os.Build.VERSION.SDK_INT)){notices.trySend(errorText("AUDIO_ROUTE_PAIR"));return}
         val permit=try {privacy.permit()}catch(_:ChatFailure){notices.trySend("请先解锁应用。");return}
         val current=state.value
         val role=current.roles.firstOrNull {it.scope()==scope}
         val chat=current.chats.firstOrNull {it.id==chatId}
-        val transcription=current.speechServiceConfigs.firstOrNull {it.id==transcriptionConfigId}
-        val synthesis=current.speechServiceConfigs.firstOrNull {it.id==synthesisConfigId}
-        if(role==null||chat==null||current.scope!=scope||current.chatId!=chatId||transcription==null||synthesis==null||!privacy.state.value.foreground){notices.trySend(errorText("ACCESS"));return}
-        try {SpeechServices.validateConversationConfigs(transcription,synthesis)}catch(_:IllegalArgumentException){notices.trySend(errorText("SPEECH_CONFIG"));return}
-        val session=ActiveVoiceConversation(UUID.randomUUID().toString(),scope,chatId,role.name,transcription.copy(),synthesis.copy(),permit,input,output)
+        if(role==null||chat==null||chat.roleId!=scope.roleId||current.scope!=scope||current.chatId!=chatId||!privacy.state.value.foreground){notices.trySend(errorText("ACCESS"));return}
+        if (transcription == VoiceRecognition.OnDevice) {
+            deviceSpeech.unavailableReason(recordedAudio = true)?.let { notices.trySend(speechIssueText(it)); return }
+        }
+        val synthesis = try {
+            transcription.confirmConversation(scope, voice, current.speechServiceConfigs)
+        } catch (e: ChatFailure) {
+            notices.trySend(errorText(e.code)); return
+        }
+        val session=ActiveVoiceConversation(UUID.randomUUID().toString(),scope,chatId,role.name,transcription,synthesis,permit,input,output,autoPause)
         synchronized(speechLock) {
             if(musicJob!=null||recordingJob!=null||speechJob!=null||voiceConversationJob!=null||voiceConversationInterrupting||activeVoiceConversation!=null||current.busyChat!=null||current.generatingImageId!=null||current.working||ModelGenerationGate.busy()){
                 notices.trySend(errorText("SPEECH_BUSY"));return
@@ -1871,7 +2239,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             state.value.recordedVoice?.pcm?.fill(0)
             activeVoiceConversation=session
             _state.update {it.copy(recordedVoice=null,voiceConversation=VoiceConversationUi(session.id,scope,chatId,role.name,
-                transcription.name,transcription.endpoint,synthesis.name,synthesis.endpoint,inputName=voiceDeviceLabel(input),outputName=voiceDeviceLabel(output)))}
+                transcription.name,transcription.endpoint,"${synthesis.name} · ${synthesis.voice}",synthesis.endpoint,inputName=voiceDeviceLabel(input),outputName=voiceDeviceLabel(output),autoPause=autoPause))}
         }
         startVoiceConversationLoop(session)
     }
@@ -1931,6 +2299,19 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             session to job
         }
         voiceRecorder.cancel();pcmPlayer.stop();pair.second?.cancel()
+        val session = pair.first
+        if (session.connected.get()) {
+            val endedAt = System.currentTimeMillis()
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    db.recordCall(session.scope, session.chatId, session.id, endedAt)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    notices.send("通话已结束，本次结束时间未能写入聊天统计。")
+                }
+            }
+        }
         _state.update {current->if(current.voiceConversation?.id==pair.first.id)current.copy(voiceConversation=null)else current}
     }
     fun stopAudioForBackground(){stopMusic();endVoiceConversation();cancelVoiceCapture();stopSpeech()}
@@ -2037,7 +2418,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         }
         job.start()
     }
-    fun generateImage(scope:RoleAccessScope,chatId:String,configId:String,prompt:String) {
+    fun generateImage(scope:RoleAccessScope,chatId:String,selected:ImageGenerationConfig,prompt:String) {
         val permit=try {privacy.permit()}catch(_:ChatFailure){notices.trySend("请先解锁应用。");return}
         val job=synchronized(imageGenerationLock) {
             if(imageGenerationJob!=null||state.value.busyChat!=null||state.value.working){notices.trySend(errorText("IMAGE_GENERATION_BUSY"));return}
@@ -2046,7 +2427,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     withModelGeneration("image:${UUID.randomUUID()}","IMAGE_GENERATION_BUSY") {
                         privacy.requirePermit(permit)
-                        val preparedRequest=imageGenerationRepository.prepare(scope,chatId,configId,prompt)
+                        val preparedRequest=imageGenerationRepository.prepare(scope,chatId,selected,prompt)
                         request=preparedRequest
                         _state.update {it.copy(generatingImageId=preparedRequest.image.id)}
                         imageGenerationRepository.start(preparedRequest)
@@ -2119,8 +2500,8 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         _state.update {it.copy(extensionTesting=server.id)}
         var session:McpSession?=null
         try {
-            val key=server.credentialRef?.let {vault.read(it,server.endpoint)}
-            session=RemoteMcpSession(server.endpoint,key,server.timeoutMs)
+            if (db.extensions().extension(server.id) != server) throw ChatFailure("CONFIG_CHANGED")
+            session = McpServices.open(server, vault)
             session.connect();val tools=session.listTools()
             session.close();session=null
             coordinator.mutateAll {extensions.replaceCatalog(server.id,server.version,tools)}
@@ -2158,6 +2539,60 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             } finally {installJob=null;_state.update {it.copy(toolPkgInstalling=false)}}
         }
     }
+    private suspend fun observeDailyBackups() {
+        privacy.state.map { it.foreground && it.canAccess }.distinctUntilChanged().collectLatest { active ->
+            if (!active) return@collectLatest
+            while (currentCoroutineContext().isActive) {
+                try {
+                    val epoch = privacy.permit()
+                    val task = currentCoroutineContext()
+                    dailyStore.refreshAndCapture {
+                        task.ensureActive()
+                        privacy.withForegroundPermit(epoch) { }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: ChatFailure) {
+                    if (error.code != "LOCKED") notices.trySend("自动备份未完成。${errorText(error.code)}")
+                } catch (_: OutOfMemoryError) {
+                    notices.trySend("自动备份超过本机可用内存，未保存副本。")
+                } catch (_: Exception) {
+                    notices.trySend("自动备份未完成，请检查本机存储和密钥。")
+                }
+                val now = java.time.ZonedDateTime.now()
+                val tomorrow = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+                delay(java.time.Duration.between(now,tomorrow).toMillis().coerceAtLeast(1000))
+            }
+        }
+    }
+
+    fun enableDailyBackups(password: String) = backupAction { check ->
+        val chars = password.toCharArray()
+        try { dailyStore.enable(chars,check) } finally { chars.fill('\u0000') }
+        notices.send("首份加密副本已在本机保存。")
+    }
+
+    fun disableDailyBackups() = backupAction { check ->
+        check()
+        dailyStore.disable()
+        notices.send("已关闭自动备份并移除保管的口令。已有副本仍需原口令。")
+    }
+
+    fun openDailyBackup(stamp: Long, export: Boolean) = backupAction { check ->
+        val bytes = dailyStore.read(stamp, check)
+        var attached = false
+        try {
+            withContext(Dispatchers.Main) {
+                check()
+                backupSnapshot = null
+                backupCiphertext?.fill(0)
+                backupCiphertext = bytes
+                attached = true
+                _state.update { it.copy(backup = BackupUi(if (export) "EXPORT_READY" else "RESTORE_PASSWORD")) }
+            }
+        } finally { if (!attached) bytes.fill(0) }
+    }
+
     private fun backupAction(block:suspend (()->Unit)->Unit)=action {
         backupJob=currentCoroutineContext()[Job]
         val context=currentCoroutineContext();val permit=privacy.permit()
@@ -2220,11 +2655,10 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         val chars=password.toCharArray()
         val snapshot=try {BackupFormat.decrypt(bytes,chars)}finally {chars.fill('\u0000')}
         BackupValidation.validate(snapshot);BackupRepository(db,vault).validateImages(snapshot)
-        val homeExists=db.home().home()!=null
         withContext(Dispatchers.Main){check();backupSnapshot=snapshot
-            _state.update {it.copy(backup=BackupUi("RESTORE_PREVIEW",snapshot.summary(),homeExists))}}
+            _state.update {it.copy(backup=BackupUi("RESTORE_PREVIEW",snapshot.summary()))}}
     }
-    fun restoreBackup(homeMode:HomeRestoreMode)=backupAction {check->
+    fun restoreBackup()=backupAction {check->
         require(state.value.backup?.stage=="RESTORE_PREVIEW")
         val snapshot=backupSnapshot?:throw ChatFailure("BACKUP_FORMAT")
         withContext(Dispatchers.Main){check();_state.update {it.copy(backup=BackupUi("RESTORING",snapshot.summary()))}}
@@ -2232,7 +2666,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         try {withContext(NonCancellable) {
             stopAudioForBackground()
             cancelAllImageGeneration()
-            check();playCoordinator.mutateAll {coordinator.mutateAll {BackupRepository(db,vault).restore(snapshot,check,homeMode)}}
+            check();playCoordinator.mutateAll {coordinator.mutateAll {BackupRepository(db,vault).restore(snapshot,check)}}
             committed=true
             val reminderError=runCatching {ReminderScheduler.sync(getApplication(),db.planner().allReminderEntries())}.exceptionOrNull()
             withContext(Dispatchers.Main){dismissBackup()}
@@ -2311,28 +2745,6 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         requirePlay(token,row.scope());val preview=playRepository.preview(row.scope(),row.version)
         updatePlay(token){if(it.selectedId==row.id)it.copy(approval=preview)else it}
     }
-    fun previewAdventureReward(token:String,row:PlaySessionRow,reward:HomeAdventureReward)=action {
-        val p=requirePlay(token,row.scope())
-        if(p.reward!=null)throw ChatFailure("HOME_PENDING")
-        val preview=homeRepository.rewardPreview(row.scope(),row.version,reward)
-        requirePlay(token,row.scope())
-        updatePlay(token){if(it.selectedId==row.id)it.copy(reward=PlayRewardPending(UUID.randomUUID().toString(),preview))else it}
-    }
-    fun dismissAdventureReward(token:String){if(!state.value.working)updatePlay(token){it.copy(reward=null)}}
-    fun claimAdventureReward(token:String,pending:PlayRewardPending)=action {
-        val p=requirePlay(token,pending.preview.source)
-        if(p.reward!=pending)throw ChatFailure("HOME_CHANGED")
-        try {
-            val receipt=homeRepository.claimReward(pending.preview,pending.id)
-            requirePlay(token,pending.preview.source)
-            updatePlay(token){if(it.reward?.id==pending.id)it.copy(reward=null)else it}
-            notices.trySend(if(receipt.repeated)"该纪念物已领取，不会重复发放。"else"纪念物已放入共享家园背包。")
-        }catch(e:CancellationException){throw e}
-        catch(e:Exception){
-            updatePlay(token){if(it.reward?.id==pending.id)it.copy(reward=pending.copy(error="领取尚未确认，可以重试同一操作；若状态已改变，请关闭后重新查看。"))else it}
-            throw e
-        }
-    }
     fun dismissPlayApproval(token:String){updatePlay(token){it.copy(approval=null)}}
     fun startPlay(token:String,preview:FrozenPlayTurn)=action {
         // Capture before checking the UI token: a queued start must never inherit a newer page epoch.
@@ -2356,65 +2768,43 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         if(current.version!=row.version||playSummary(current)!=expected)throw ChatFailure("PLAY_CHANGED")
         withContext(Dispatchers.Main){requirePlay(token,row.scope());onReady(expected)}
     }
-    fun openHome():String {
-        state.value.home?.takeIf {privacy.state.value.canAccess}?.let {return it.token}
-        closeHome()
-        val token=UUID.randomUUID().toString()
-        if(!privacy.state.value.canAccess||!::homeRepository.isInitialized)return token
-        _state.update {it.copy(home=HomeUi(token,positionSaving=homePositionJob?.isActive==true))}
-        observeHome(token)
-        return token
+    internal fun observePet(): Flow<RoomPet?> = flow {
+        val permit = privacy.permit()
+        emitAll(db.petSpace().observe().onEach { privacy.requirePermit(permit) })
     }
-    private fun updateHome(token:String,block:(HomeUi)->HomeUi) {
-        _state.update {s->val h=s.home;if(h?.token==token)s.copy(home=block(h))else s}
-    }
-    private fun requireHome(token:String):HomeUi {
-        val h=state.value.home?.takeIf {it.token==token}?:throw ChatFailure("HOME_CHANGED")
-        if(!privacy.state.value.canAccess)throw ChatFailure("ACCESS")
-        return h
-    }
-    private fun observeHome(token:String) {
-        homeJob?.cancel()
-        homeJob=viewModelScope.launch(Dispatchers.IO) {
-            try {homeRepository.ensure();homeRepository.observe().collect {view->updateHome(token){it.received(view)}}}
-            catch(e:CancellationException){throw e}
-            catch(_:Exception){updateHome(token){it.copy(loading=false,view=null,history=null,readError="家园读取失败。请重试；存档不会被清空。")}}
+
+    fun adoptPet(name: String, breed: CatBreed, owner: RoleAccessScope?) = action {
+        db.withTransaction {
+            if (owner != null) repository.requireRole(owner)
+            db.petSpace().adopt(RoomPet(name = name.trim(), breed = breed,
+                adoptedAt = System.currentTimeMillis(), coOwnerId = owner?.roleId))
         }
     }
-    fun refreshHome(token:String) {
-        val h=state.value.home?.takeIf {it.token==token}?:return
-        updateHome(token){it.copy(loading=true,readError=null)};observeHome(token)
-    }
-    fun closeHome(token:String?=state.value.home?.token) {
-        if(token==null||state.value.home?.token!=token)return
-        homeJob?.cancel();homeSettleJob?.cancel();_state.update {if(it.home?.token==token)it.copy(home=null)else it}
-    }
-    /** A scene hands its latest tile snapshot to the VM immediately, including on disposal.
-     * Leaving/rotating cancels rendering, but must not cancel the shared world's queued save. */
-    fun homePositions(command:HomeAction.Move) {
-        if(!privacy.state.value.canAccess||!::homeRepository.isInitialized)return
-        if(homePositionDraft==command&&homePositionJob?.isActive==true)return
-        homePositionDraft=command;val serial=++homePositionSerial;val permit=privacy.permit()
-        homePositionJob?.cancel()
-        _state.update {s->s.copy(home=s.home?.copy(positionSaving=true))}
-        homePositionJob=viewModelScope.launch(Dispatchers.IO) {
-            try {
-                delay(150)
-                val view=withContext(NonCancellable){homeRepository.move(command){privacy.requirePermit(permit)}}
-                if(serial==homePositionSerial&&privacy.state.value.canAccess)_state.update {s->s.copy(home=s.home?.received(view))}
-            }catch(e:CancellationException){throw e}
-            catch(e:Exception){if(serial==homePositionSerial&&privacy.state.value.canAccess)notices.send("人物位置保存失败：${errorText(if(e is ChatFailure)e.code else "STORAGE")}")}
-            finally {if(serial==homePositionSerial)_state.update {s->s.copy(home=s.home?.copy(positionSaving=false))}}
+
+    fun choosePetOwner(owner: RoleAccessScope?) = action {
+        db.withTransaction {
+            if (owner != null) repository.requireRole(owner)
+            check(db.petSpace().chooseOwner(owner?.roleId) == 1)
         }
     }
-    fun homeSummary(scope:RoleAccessScope):Flow<HomeSummaryData> = flow {
-        privacy.permit()
-        repository.requireRole(scope)
-        emitAll(homeRepository.observe().map {HomeSummaryData(view=it)})
-    }.catch {e->
-        if(e is CancellationException)throw e
-        emit(HomeSummaryData(error=errorText(if(e is ChatFailure)e.code else "STORAGE")))
+
+    internal fun observeYard(): Flow<YardState> = flow {
+        val permit = privacy.permit()
+        db.petSpace().visitYard()
+        emitAll(db.petSpace().observeYard().map { row ->
+            privacy.requirePermit(permit)
+            YardCodec.decode(row.stateJson)
+        })
     }
+
+    fun playInYard(state: YardState, command: YardAction) = action {
+        db.petSpace().play(state, command, System.currentTimeMillis())
+    }
+
+    fun careForPet(care: PetCare) = action {
+        db.petSpace().care(care, System.currentTimeMillis())
+    }
+
     fun playSummary(scope:RoleAccessScope):Flow<PlaySummaryData> = flow {
         val lock=privacy.state.value
         if(!lock.canAccess)return@flow
@@ -2426,72 +2816,34 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         if(e is CancellationException)throw e
         emit(PlaySummaryData(error=errorText(if(e is ChatFailure)e.code else "STORAGE")))
     }.flowOn(Dispatchers.IO)
-    fun editHomeName(token:String) {
-        val h=state.value.home?.takeIf {it.token==token&&it.pending==null}?:return
-        val initial=h.view?.home?.value()?.name?:return
-        updateHome(token){it.copy(nameDraft=HomeNameDraft(initial))}
+    private fun updatePagePlugins(change:(PagePluginState)->PagePluginState) {
+        val next=change(state.value.pagePlugins)
+        PagePluginPrefs.write(uiPreferences.edit(),next).apply()
+        _state.update { it.copy(pagePlugins=next) }
     }
-    fun homeNameDraft(token:String,text:String){if(text.length<=80)updateHome(token){it.copy(nameDraft=it.nameDraft?.copy(text=text))}}
-    fun dismissHomeName(token:String){updateHome(token){it.copy(nameDraft=null)}}
-    fun homeAction(token:String,command:HomeAction)=action {
-        val h=requireHome(token)
-        if(h.pending!=null)throw ChatFailure("HOME_PENDING")
-        val id=UUID.randomUUID().toString()
-        try {
-            val receipt=homeRepository.submit(id,command) {scope,version->
-                val current=requireHome(token)
-                if(current.pending!=null)throw ChatFailure("HOME_PENDING")
-                updateHome(token){it.copy(pending=HomePending(id,scope,version,command))}
-            }
-            updateHome(token){it.completed(receipt)}
-            // The playable map renders earned items and conversation bubbles itself; a second app snackbar repeated pure text outside the map.
-        }catch(e:CancellationException){throw e}
-        catch(e:Exception) {
-            updateHome(token){it.copy(pending=it.pending?.takeIf {p->p.id==id}?.copy(error=errorText(if(e is ChatFailure)e.code else "STORAGE")))}
-            throw e
-        }
+    fun installPagePlugin(id:String)=updatePagePlugins { it.copy(installed=it.installed+id) }
+    fun uninstallPagePlugin(id:String)=updatePagePlugins { it.copy(installed=it.installed-id,enabled=it.enabled-id) }
+    fun setPagePluginEnabled(id:String,enabled:Boolean) {
+        require(id in state.value.pagePlugins.installed) {"页面插件尚未安装：$id"}
+        updatePagePlugins { it.copy(enabled=if(enabled) it.enabled+id else it.enabled-id) }
     }
-    /** Resolves a delegated pet handoff once it is due. This is an automatic world command, not a user-visible retry. */
-    fun settlePetIfDue(token:String) {
-        val h=state.value.home?.takeIf {it.token==token}?:return
-        if(h.pending!=null||homeSettleJob?.isActive==true)return
-        val pet=h.view?.home?.value()?.pet?:return
-        val roleId=pet.handoffRoleId?:return
-        val now=System.currentTimeMillis()
-        if(!HomePetRules.handoffDue(pet,now))return
-        val permit=try{privacy.permit()}catch(_:ChatFailure){return}
-        homeSettleJob=viewModelScope.launch(Dispatchers.IO) {
-            try {
-                privacy.requirePermit(permit)
-                homeRepository.submit(UUID.randomUUID().toString(),HomeAction.ResolvePetHandoff(roleId)){_,_->}
-                val view=homeRepository.current()
-                if(view!=null)updateHome(token){it.received(view)}
-            }catch(e:CancellationException){throw e}
-            catch(_:Exception) {
-                // A user command may have advanced the world or cleared the handoff; the next open retries.
-            }
-        }
+    /** Installed ids that no longer ship with the app must not stay selected, or the market would list a page that cannot open. */
+    fun reconcilePagePlugins(ids:Set<String>) {
+        val current=state.value.pagePlugins
+        val next=PagePluginState(current.installed intersect ids,current.enabled intersect ids)
+        if(next!=current)updatePagePlugins { next }
     }
-    private suspend fun applyHomePending(token:String,pending:HomePending) {
-        val h=requireHome(token)
-        if(h.pending?.id!=pending.id)throw ChatFailure("ACCESS")
-        try {
-            val receipt=homeRepository.apply(pending.scope,pending.version,pending.id,pending.action)
-            updateHome(token){it.completed(receipt)}
-            // Retry commits use the same map feedback and the same ledger entry as the original command.
-        }catch(e:CancellationException){throw e}
-        catch(e:Exception) {
-            updateHome(token){it.copy(pending=it.pending?.takeIf {p->p.id==pending.id}?.copy(error=if(e is ChatFailure)errorText(e.code)else errorText("STORAGE")))}
-            throw e
-        }
+    suspend fun pagePluginSnapshot():String {
+        privacy.permit()
+        val current=state.value
+        val scope=current.scope
+        val chatId=current.chatId
+        val planner=if(scope!=null&&chatId!=null)db.planner().readPlanner(scope.roleId,scope.spaceId) else emptyList()
+        val pet=db.petSpace().current()
+        return PagePluginSnapshot.encode(PagePluginSnapshot.data(System.currentTimeMillis(),java.time.ZoneId.systemDefault(),
+            current.roles,current.inbox,scope,chatId,current.messages,planner,pet))
     }
-    fun retryHome(token:String)=action {val pending=requireHome(token).pending?:return@action;applyHomePending(token,pending)}
-    fun abandonHomeRetry(token:String){if(!state.value.working)updateHome(token){it.copy(pending=null)}}
-    fun homeHistory(token:String)=action {
-        val h=requireHome(token);val row=h.view?.home?:throw ChatFailure("HOME_CHANGED")
-        val history=homeRepository.history(row.scope());updateHome(token){it.fullHistory(history)}
-    }
-    override fun onCleared(){closeHome();closePlay();stopAudioForBackground();super.onCleared()}
+    override fun onCleared(){closePlay();stopAudioForBackground();super.onCleared()}
 }
 
 internal fun extensionErrorText(code:String):String=when(code) {
@@ -2506,7 +2858,10 @@ internal fun extensionErrorText(code:String):String=when(code) {
     "JS_PENDING"->"脚本等待了无法完成的异步任务，已停止。"
     "JS_RUNTIME"->"本机脚本运行库无法加载。"
     "JS_CLOSED","JS_REUSED"->"脚本执行实例已结束，不能重复使用。"
-    "PROTOCOL"->"服务响应不符合 MCP Streamable HTTP 协议。"
+    "PROTOCOL"->"服务响应不符合所选的 MCP 传输协议。"
+    "MCP_CONFIG"->"请编辑服务并确认传输方式。"
+    "MCP_ALIAS"->"工具名称重复或无效，请检查服务别名。"
+    "DESTINATION"->"服务指定的消息地址未通过安全校验。"
     "SESSION_EXPIRED"->"地址不存在或服务会话已失效，请检查完整 MCP 地址。"
     "LIMIT","PAGINATION"->"工具列表或响应超过限制，或分页无效。"
     "NOT_CONNECTED"->"服务连接已关闭。"

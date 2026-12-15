@@ -133,7 +133,7 @@ class ExtensionStorageAndroidTest {
     @Test fun savingServiceConfigurationRevokesGrantsUntilExplicitReauthorization()=fixture {db->
         val (role,chat,server)=setup(db)
         val grants=db.extensions()
-        val previous=requireNotNull(grants.grant(role.id,role.spaceId,server.id,tool.name))
+        assertTrue(requireNotNull(grants.grant(role.id,role.spaceId,server.id,tool.name)).enabled)
         val requests=RoomRequestStore(db)
         val request=requests.prepare(role.scope(),chat.id,"service config change",UUID.randomUUID().toString())
         val calls=RoomToolInvocationStore(db)
@@ -143,9 +143,8 @@ class ExtensionStorageAndroidTest {
 
         val changed=ext.save(server.id,server.version,"Echo","https://new.example.invalid/mcp",null,3_000)
 
-        val revoked=requireNotNull(grants.grant(role.id,role.spaceId,server.id,tool.name))
-        assertFalse(revoked.enabled)
-        assertEquals(previous.version+1,revoked.version)
+        // The replaced catalog owns the grant rows. Deleting its tools also deletes their grants.
+        assertNull(grants.grant(role.id,role.spaceId,server.id,tool.name))
         denied {calls.finish(call,McpToolOutput("late result",false))}
         assertEquals("REVOKED",grants.invocations(role.id,role.spaceId,chat.id).first().single().errorCode)
 
@@ -230,12 +229,13 @@ class ExtensionStorageAndroidTest {
             override suspend fun close() {closed=true}
         }
         val dispatcher=ToolDispatcher(calls,{runtime},{true})
-        val result=async {dispatcher.execute(invocation(request))}
-        entered.await()
-
-        ExtensionRepository(db,credentials).revokeGrant(role.scope(),server.id,tool.name)
-        release.complete(Unit)
-        denied {result.await()}
+        // Assert the expected rejection in the child so it cannot cancel the fixture scope.
+        val result=async {denied {dispatcher.execute(invocation(request))}}
+        try {
+            entered.await()
+            ExtensionRepository(db,credentials).revokeGrant(role.scope(),server.id,tool.name)
+        }finally {release.complete(Unit)}
+        result.await()
 
         val invocationRow=db.extensions().invocations(role.id,role.spaceId,chat.id).first().single()
         assertEquals(1,toolCalls);assertTrue(closed)

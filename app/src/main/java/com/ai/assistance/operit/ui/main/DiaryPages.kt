@@ -30,7 +30,8 @@ import com.ai.assistance.operit.data.model.*
 
 @Composable private fun DiarySurface(title:String,subtitle:String,onBack:()->Unit,error:String?=null,content:@Composable ColumnScope.()->Unit) {
     Dialog(onDismissRequest=onBack,properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(Modifier.fillMaxSize()) {
+        // 独立窗口的页面必须不透明，否则会透出主界面的背景图。
+        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
             Column(Modifier.statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
                     IconButton(onClick=onBack){Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回")}
@@ -135,7 +136,7 @@ import com.ai.assistance.operit.data.model.*
     DiarySurface("生成待确认草稿",Diaries.notebookLabel(notebook),{if(!state.working)onDismiss()},state.diaryError) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
             Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=MaterialTheme.shapes.large) {Text("这里填写的主题会在下一步逐字预览。只有你再次确认后才发送给所选模型，模型返回内容仍需编辑并保存。",Modifier.padding(16.dp))}
-            Text("模型连接",style=MaterialTheme.typography.titleMedium)
+            Text("模型服务",style=MaterialTheme.typography.titleMedium)
             state.configs.forEach {config->Row(Modifier.fillMaxWidth().clickable(enabled=!state.working){configId=config.id},verticalAlignment=Alignment.CenterVertically) {RadioButton(configId==config.id,{configId=config.id},enabled=!state.working);Column {Text(config.name);Text(config.model,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}
             OutlinedTextField(prompt,{if(it.length<=Diaries.PROMPT_LIMIT)prompt=it},Modifier.fillMaxWidth(),label={Text("写作主题和必须遵守的事实")},minLines=6,maxLines=14,enabled=!state.working,supportingText={Text("${prompt.length}/${Diaries.PROMPT_LIMIT} · 不会自动附带普通聊天或长期记忆")})
         }

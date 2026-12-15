@@ -27,5 +27,5 @@
 
 ## 交付与限制
 
-- 当前单版 APK：[local-companion-0.39.0.apk](../../output/local-companion-0.39.0.apk)，SHA-256：`1e51930c0334f2293a46bf7d5b5f82df4ed8c8bc861b0643c039f8f50cf8703d`。
+- 当前单版 APK：local-companion-0.39.0.apk（历史交付包未随仓库保留），SHA-256：`1e51930c0334f2293a46bf7d5b5f82df4ed8c8bc861b0643c039f8f50cf8703d`。
 - 已验证 MuMu 横屏预览、应用与重启。真机竖屏、大字号、内存占用、角色原有壁纸和聊天气泡设置保持情况未在本轮验证。

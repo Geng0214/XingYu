@@ -18,6 +18,6 @@
 
 ## 交付与限制
 
-当前 [安装包](../../output/local-companion-0.39.0.apk)为星语 0.39.0，17,142,744 字节，SHA-256：`4B02EE0E5C9BC1C46B8C3E6C894F6ED6AD908704C2F29A7FAD60A588FF18A3AE`。
+当前 安装包（历史交付包未随仓库保留）为星语 0.39.0，17,142,744 字节，SHA-256：`4B02EE0E5C9BC1C46B8C3E6C894F6ED6AD908704C2F29A7FAD60A588FF18A3AE`。
 
 本轮没有运行单元或 Android 仪器测试，没有执行真机、不同系统图标形状、通知实际发送、隐私锁认证或在线模型服务验收。此前家园行为的测试与尺寸检查见 [E12 历史记录](../E12_MAP_INTERACTIONS/validation.md)。历史源码包及 `delivery.json` 没有重新生成。

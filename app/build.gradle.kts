@@ -1,6 +1,5 @@
 import java.util.Properties
 import java.security.MessageDigest
-import java.io.ByteArrayOutputStream
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
@@ -14,27 +13,6 @@ val local = Properties().apply {
     if (source.exists()) source.inputStream().use(::load)
 }
 layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("app"))
-val homeAssets = rootProject.layout.buildDirectory.dir("generated/home-assets")
-val exportHomeGame by tasks.registering(Exec::class) {
-    val log=ByteArrayOutputStream()
-    val project = rootProject.file("game/home")
-    inputs.files(rootProject.fileTree(project) { exclude(".godot/**") })
-    outputs.file(homeAssets.map { it.file("home.pck") })
-    standardOutput=log
-    errorOutput=log
-    doFirst {
-        val editor = providers.environmentVariable("GODOT_EXECUTABLE").orNull
-            ?: throw GradleException("Set GODOT_EXECUTABLE to the Godot 4.7.2 console executable.")
-        homeAssets.get().asFile.mkdirs()
-        commandLine(editor, "--headless", "--path", project.absolutePath, "--export-pack", "Home", homeAssets.get().file("home.pck").asFile.absolutePath)
-    }
-    doLast {
-        val output=log.toString("UTF-8")
-        logger.lifecycle(output)
-        if(Regex("SCRIPT ERROR|Parse Error|ERROR:").containsMatchIn(output))throw GradleException("Godot scene export reported errors; home.pck is not deliverable.")
-        require(homeAssets.get().file("home.pck").asFile.length()>0) {"Godot did not export home.pck"}
-    }
-}
 android {
     namespace = "com.ai.assistance.operit"
     compileSdk = 36
@@ -76,7 +54,6 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
-    sourceSets.getByName("main").assets.srcDir(homeAssets)
     packaging { resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1") }
 }
 kapt { arguments { arg("room.schemaLocation", "$projectDir/schemas") } }
@@ -89,7 +66,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.8.2")
-    implementation("org.godotengine:godot:4.7.2.stable")
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
@@ -120,7 +96,6 @@ dependencies {
     androidTestImplementation("androidx.test:rules:1.5.0")
     androidTestImplementation("io.github.oshai:kotlin-logging:7.0.14")
 }
-tasks.named("preBuild") { dependsOn(exportHomeGame) }
 val verifyNoEmbeddedSigningMaterial by tasks.registering {
     doLast {
         val forbidden = Regex("(?i).*[.](jks|keystore|p12|pkcs12|pem|key|apk|zip|aar|jar|onnx|bin|so)$")

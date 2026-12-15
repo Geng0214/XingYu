@@ -33,13 +33,19 @@ class MediaDecoderAndroidTest {
     }
     private fun decode(startUs:Long)=runBlocking {
         val rate=48000;val channels=2;val frames=rate
+        val firstFrame=(startUs*rate/1_000_000).toInt()
+        // Distinct adjacent frames expose an incorrect seek even when the number of frames is right.
+        fun leftSample(frame:Int)=10000+frame%17000
         val dataSize=frames*channels*2
         val data=ByteBuffer.allocate(44+dataSize).order(ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray(Charsets.US_ASCII));putInt(36+dataSize)
             put("WAVEfmt ".toByteArray(Charsets.US_ASCII));putInt(16);putShort(1);putShort(channels.toShort())
             putInt(rate);putInt(rate*channels*2);putShort((channels*2).toShort());putShort(16)
             put("data".toByteArray(Charsets.US_ASCII));putInt(dataSize)
-            repeat(frames){putShort(12345);putShort(-12345)}
+            repeat(frames){frame->
+                val left=leftSample(frame)
+                putShort(left.toShort());putShort((-left).toShort())
+            }
         }.array()
         var closed=false
         val input=object:MediaInput {
@@ -61,11 +67,12 @@ class MediaDecoderAndroidTest {
                 val samples=ByteBuffer.wrap(pcm.bytes).order(ByteOrder.LITTLE_ENDIAN)
                 samples.position(skipped*pcm.frameBytes)
                 while(samples.hasRemaining()) {
-                    assertEquals(12345,samples.short.toInt());assertEquals(-12345,samples.short.toInt());received++
+                    val left=leftSample(firstFrame+received)
+                    assertEquals(left,samples.short.toInt());assertEquals(-left,samples.short.toInt());received++
                 }
                 outputs.add(pcm.bytes)
             }
-            assertEquals(frames-(startUs*rate/1_000_000).toInt(),received)
+            assertEquals(frames-firstFrame,received)
             assertTrue(outputs.isNotEmpty());assertTrue(outputs.all {bytes->bytes.all {it==0.toByte()}})
         }finally {source.close()}
         assertTrue(closed);assertTrue(data.all {it==0.toByte()})

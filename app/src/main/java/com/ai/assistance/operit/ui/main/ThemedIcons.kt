@@ -55,6 +55,10 @@ private val materialIconFamilies = mapOf(
     "CalendarMonth" to IconFamilyVariants({ Icons.Filled.CalendarMonth }, { Icons.Outlined.CalendarMonth }),
     "EventAvailable" to IconFamilyVariants({ Icons.Filled.EventAvailable }, { Icons.Outlined.EventAvailable }),
     "PeopleAlt" to IconFamilyVariants({ Icons.Filled.PeopleAlt }, { Icons.Outlined.PeopleAlt }),
+    // 私聊输入和设置都经过严格的图标查表。漏掉 FindReplace 会让聊天设置在弹出前退出。
+    "Keyboard" to IconFamilyVariants({ Icons.Filled.Keyboard }, { Icons.Outlined.Keyboard }),
+    "FindReplace" to IconFamilyVariants({ Icons.Filled.FindReplace }, { Icons.Outlined.FindReplace }),
+    "Notes" to IconFamilyVariants({ Icons.Filled.Notes }, { Icons.Outlined.Notes }),
     // The game uses these controls in every theme; an unregistered family throws while entering the world.
     "Map" to IconFamilyVariants({ Icons.Filled.Map }, { Icons.Outlined.Map }),
     "KeyboardArrowUp" to IconFamilyVariants({ Icons.Filled.KeyboardArrowUp }, { Icons.Outlined.KeyboardArrowUp }),
@@ -452,6 +456,7 @@ private val materialIconFamilies = mapOf(
 )
 
 private val autoMirroredMaterialIconFamilies = mapOf(
+    "Backspace" to IconFamilyVariants({ Icons.AutoMirrored.Filled.Backspace }, { Icons.AutoMirrored.Outlined.Backspace }),
     "KeyboardArrowLeft" to IconFamilyVariants(
         filled = { Icons.AutoMirrored.Filled.KeyboardArrowLeft },
         outlined = { Icons.AutoMirrored.Outlined.KeyboardArrowLeft }

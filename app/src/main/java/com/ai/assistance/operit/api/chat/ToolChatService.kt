@@ -2,13 +2,14 @@ package com.ai.assistance.operit.api.chat
 
 import com.ai.assistance.operit.api.chat.llmprovider.*
 import com.ai.assistance.operit.core.tools.*
+import com.ai.assistance.operit.core.tools.mcp.McpServiceProfile
+import com.ai.assistance.operit.core.tools.mcp.McpToolOutput
 import com.ai.assistance.operit.data.model.*
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
 import org.json.JSONArray
 import org.json.JSONObject
-import java.security.MessageDigest
 
 data class ModelToolCall(val id:String,val name:String,val arguments:String) {
     fun json()=JSONObject().put("id",id).put("type","function").put("function",JSONObject().put("name",name).put("arguments",arguments))
@@ -23,11 +24,35 @@ interface ModelRoundService {
 }
 
 /** Extends the existing text protocol only when the request holds explicitly granted tools. */
-class ToolChatService(private val provider:ModelRoundService,private val execute:suspend (ToolInvocation)->com.ai.assistance.operit.core.tools.mcp.McpToolOutput):AIService {
+class ToolChatService(
+    private val provider: ModelRoundService,
+    private val modelName: suspend (ToolPermission) -> String,
+    private val execute: suspend (ToolInvocation) -> McpToolOutput
+) : AIService {
+    /** 不公开服务别名的调用方使用固定编号。 */
+    constructor(provider: ModelRoundService, execute: suspend (ToolInvocation) -> McpToolOutput) :
+        this(provider, { alias(it) }, execute)
+
     companion object {
-        fun alias(permission:ToolPermission):String="tool_"+MessageDigest.getInstance("SHA-256")
-            .digest((permission.extensionId+"\u0000"+permission.definition.name).toByteArray()).take(16).joinToString(""){"%02x".format(it)}
+        private val FUNCTION_NAME = Regex("[A-Za-z0-9_-]{1,64}")
+        fun alias(permission: ToolPermission): String = McpServiceProfile.privateName(permission)
     }
+
+    private suspend fun bindTools(permissions: List<ToolPermission>): Map<String, ToolPermission> {
+        val allowed = linkedMapOf<String, ToolPermission>()
+        val originals = mutableSetOf<Pair<String, String>>()
+        for (permission in permissions) {
+            currentCoroutineContext().ensureActive()
+            val name = modelName(permission)
+            // 必须在发送第一轮之前拒绝歧义，避免同名工具覆盖其他服务已经冻结的授权。
+            if (!FUNCTION_NAME.matches(name) || name in allowed ||
+                !originals.add(permission.extensionId to permission.definition.name)
+            ) throw ToolFailure("MCP_ALIAS")
+            allowed[name] = permission
+        }
+        return allowed
+    }
+
     override fun sendMessage(request:RequestSnapshot,key:String):Flow<String> =flow {
         sendEvents(request,key).collect {if(it is ChatStreamEvent.Text)emit(it.value)}
     }
@@ -36,8 +61,8 @@ class ToolChatService(private val provider:ModelRoundService,private val execute
         // Private role grants do not authorize group or game/story tool calls.
         if((request.group!=null||request.play!=null)&&request.tools.isNotEmpty())throw ChatFailure("ACCESS")
         val owner=ToolRequestOwner(request.scope,request.chatId,request.requestId,request.assistantId)
-        val allowed=request.tools.associateBy(::alias)
-        require(allowed.size==request.tools.size)
+        // 同一次请求的所有模型轮次共用一份映射，审批和执行只使用最初的权限对象。
+        val allowed = bindTools(request.tools)
         val tools=JSONArray().apply {allowed.forEach { (name,p)->put(JSONObject().put("type","function").put("function",
             JSONObject().put("name",name).put("description",p.definition.name+"\n"+p.definition.description).put("parameters",JSONObject(p.definition.inputSchema))))}}
         val messages=OpenAiMessages.encode(request.turns)

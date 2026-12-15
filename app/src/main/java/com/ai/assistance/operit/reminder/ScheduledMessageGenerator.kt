@@ -73,7 +73,7 @@ object ScheduledMessageGenerator {
         val history=db.dao().history(item.roleId,item.spaceId,item.chatId)
         val scope=role.scope()
         val now=System.currentTimeMillis()
-        val resolved=RequestContext.resolve(scope,role,chat,history,item.content,db.worldbook().read(scope.roleId,scope.spaceId),
+        val resolved=RequestContext.resolve(scope,db.chatIdentity(role),chat,history,item.content,db.worldbook().read(scope.roleId,scope.spaceId),
             db.relationships().read(scope.roleId,scope.spaceId),db.dao().historyAttachments(scope.roleId,scope.spaceId,chat.id),null,
             db.dao().historyMaterials(scope.roleId,scope.spaceId,chat.id),null,db.dao().historyStickers(scope.roleId,scope.spaceId,chat.id),null,false,
             db.memories().read(scope.roleId,scope.spaceId),db.environment().profile(scope.roleId,scope.spaceId),now,

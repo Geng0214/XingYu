@@ -5,7 +5,6 @@ import com.ai.assistance.operit.ui.main.ThemedIcon as Icon
 import android.graphics.Bitmap
 import android.content.Context
 import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -39,6 +38,12 @@ internal fun chatPalette(name: String,dark: Boolean): ChatPalette {
         "forest"->ChatPalette(Color(0xFF152119),Color(0xFF30523A),Color(0xFF26372A),Color(0xFFE7EEE2),Color(0xFF8DAA80))
         "sakura"->ChatPalette(Color(0xFF261B25),Color(0xFF63364D),Color(0xFF3B2A39),Color(0xFFF2E7EF),Color(0xFFCF9DBD))
         "observatory"->ChatPalette(Color(0xFF0E2130),Color(0xFF534329),Color(0xFF253D4B),Color(0xFFEDF4F7),Color(0xFFE8C37A))
+        "porthole"->ChatPalette(Color(0xFF0B1622),Color(0xFF4A3F28),Color(0xFF1B2A38),Color(0xFFE7EEF4),Color(0xFF8FB6C6))
+        "stamp"->ChatPalette(Color(0xFF1B1812),Color(0xFF6E2B22),Color(0xFF2E2A20),Color(0xFFEDE5D3),Color(0xFFB38B5E))
+        "dot"->ChatPalette(Color(0xFF0B0D0F),Color(0xFF0F4A43),Color(0xFF1A2024),Color(0xFFE4EAED),Color(0xFF4FA3B0))
+        "plush"->ChatPalette(Color(0xFF1A1520),Color(0xFF52357A),Color(0xFF2C2433),Color(0xFFECE3F0),Color(0xFFB08AA8))
+        // 玻璃色板没有底色：聊天区直接露出整屏背景图，气泡是压在照片上的半透明玻璃。
+        "glass"->ChatPalette(Color.Transparent,Color(0xCC8A3A28),Color(0xB3161D22),Color(0xFFE6EBEE),Color(0xFFF2A08A))
         else->ChatPalette(Color(0xFF261F27),Color(0xFF523745),Color(0xFF383039),Color(0xFFF8F0F4),Color(0xFFAA8197))
     }
     return when(name) {
@@ -50,6 +55,11 @@ internal fun chatPalette(name: String,dark: Boolean): ChatPalette {
         "forest"->ChatPalette(Color(0xFFF5F8F2),Color(0xFFD3E9CE),Color(0xFFFEFFF9),Color(0xFF273B2B),Color(0xFF83A07A))
         "sakura"->ChatPalette(Color(0xFFFFF6FA),Color(0xFFF4D2E4),Color(0xFFFFFCFE),Color(0xFF362C3C),Color(0xFFB980A1))
         "observatory"->ChatPalette(Color(0xFFF3F7F9),Color(0xFFF3E4BD),Color.White,Color(0xFF243641),Color(0xFFAB8A4A))
+        "porthole"->ChatPalette(Color(0xFFEEF3F5),Color(0xFFF2E3BE),Color.White,Color(0xFF16222B),Color(0xFF6B8A97))
+        "stamp"->ChatPalette(Color(0xFFF7F1E3),Color(0xFFEFDDC0),Color(0xFFFFFDF6),Color(0xFF26221A),Color(0xFFB38B5E))
+        "dot"->ChatPalette(Color(0xFFF4F6F7),Color(0xFFB8F5E9),Color.White,Color(0xFF161B1E),Color(0xFF0F6B60))
+        "plush"->ChatPalette(Color(0xFFF7F3F8),Color(0xFFE9DDFF),Color.White,Color(0xFF2B2233),Color(0xFFB08AA8))
+        "glass"->ChatPalette(Color.Transparent,Color(0xB8F0A58F),Color(0xCCFFFFFF),Color(0xFF1A1D1F),Color(0xFFB4402B))
         else->ChatPalette(Color(0xFFF0E8EC),Color(0xFFF6DDE7),Color.White,Color(0xFF352D36),Color(0xFFB990A4))
     }
 }

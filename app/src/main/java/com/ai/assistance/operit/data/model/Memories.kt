@@ -34,12 +34,23 @@ data class MemoryEntry(
 ) {
     fun scope()=RoleAccessScope(roleId,spaceId)
     fun sourceLinked()=sourceChatId!=null
+    // 导入条目默认关闭，只有启用、未过期且未忘记的条目可以参与检索。
+    fun availableForRecall(now: Long) = enabled && forgottenAt == null && (expiresAt == null || expiresAt > now)
 }
 data class MemoryDecision(val id:String,val version:Long,val title:String,val kind:String,val reason:String,val characters:Int,val matchPercent:Int=0)
 data class MemorySelection(val instruction:String,val decisions:List<MemoryDecision>,val characters:Int)
 data class MemoryConflict(val id:String,val version:Long,val title:String,val content:String,val matchPercent:Int)
 
 /** User-owned memory with bounded local recall. Background extraction remains a separate later stage. */
+data class MemoryRecall(val days: Int = 0, val matchPercent: Int = Memories.AUTO_MATCH_PERCENT) {
+    init {
+        require(days in ranges && matchPercent in 0..100)
+    }
+    companion object {
+        val ranges = listOf(0, 7, 30, 90, 365)
+    }
+}
+
 object Memories {
     const val MAX_ENTRIES=64
     const val TITLE_LIMIT=80
@@ -49,7 +60,7 @@ object Memories {
     const val AUTO_MATCH_PERCENT=22
     val KINDS=setOf("preference","real_experience","current_plan","fictional_story")
     val RECALL_MODES=setOf("always","auto")
-    private const val HEADER="\n\n用户已确认的长期记忆（按类型理解；“虚构剧情”不是现实事实）："
+    private const val HEADER="\n\n已启用的长期记忆（按类型理解；“虚构剧情”不是现实事实）："
 
     fun label(kind:String)=when(kind) {
         "preference"->"用户偏好"
@@ -108,8 +119,9 @@ object Memories {
         return result
     }
 
-    fun similarity(first:String,second:String):Int {
-        val a=vector(first);val b=vector(second)
+    fun similarity(first:String,second:String):Int = similarity(vector(first),vector(second))
+
+    private fun similarity(a:Map<Int,Int>,b:Map<Int,Int>):Int {
         if(a.isEmpty()||b.isEmpty())return 0
         var dot=0.0;var left=0.0;var right=0.0
         a.forEach {(feature,count)->dot+=count.toDouble()*(b[feature]?:0);left+=count.toDouble()*count}
@@ -128,12 +140,22 @@ object Memories {
         }.filter {it.matchPercent>=55}.sortedWith(compareByDescending<MemoryConflict>{it.matchPercent}.thenBy {it.id}).toList()
     }
 
-    fun select(scope:RoleAccessScope,entries:List<MemoryEntry>,raw:Boolean=false,query:String="",now:Long=System.currentTimeMillis()):MemorySelection {
+    fun select(scope:RoleAccessScope,entries:List<MemoryEntry>,raw:Boolean=false,query:String="",now:Long=System.currentTimeMillis(),
+        recall: MemoryRecall = MemoryRecall()):MemorySelection {
         if(entries.any {it.scope()!=scope})throw ChatFailure("ACCESS")
         require(entries.size<=MAX_ENTRIES&&entries.map {it.id}.distinct().size==entries.size)
         val text=StringBuilder();val decisions=mutableListOf<MemoryDecision>()
         data class Scored(val entry:MemoryEntry,val score:Int)
-        entries.map {entry->validateStored(entry);Scored(entry,if(entry.recallMode=="always")100 else similarity(query,"${entry.title}\n${entry.content}"))}
+        val queryVector by lazy(LazyThreadSafetyMode.NONE) {vector(query)}
+        entries.map {entry->
+            validateStored(entry)
+            // Score each field on its own so unrelated title terms do not dilute a matching body.
+            val score=if(entry.recallMode=="always")100 else maxOf(
+                similarity(queryVector,vector(entry.title)),
+                similarity(queryVector,vector(entry.content))
+            )
+            Scored(entry,score)
+        }
             .sortedWith(compareByDescending<Scored>{it.entry.recallMode=="always"}.thenByDescending {it.score}.thenByDescending {it.entry.priority}.thenByDescending {it.entry.updatedAt}.thenBy {it.entry.id}).forEach {(entry,score)->
             validateStored(entry)
             val block="\n\n【${label(entry.kind)} · ${entry.title}】\n${entry.content}"
@@ -143,7 +165,8 @@ object Memories {
                 entry.forgottenAt!=null->"forgotten"
                 entry.expiresAt!=null&&entry.expiresAt<=now->"expired"
                 !entry.enabled->"disabled"
-                entry.recallMode=="auto"&&score<AUTO_MATCH_PERCENT->"no_match"
+                recall.days > 0 && entry.createdAt < now - recall.days * 86_400_000L -> "outside_window"
+                entry.recallMode=="auto"&&score<recall.matchPercent->"no_match"
                 text.length+cost>BUDGET->"budget"
                 else->"included"
             }

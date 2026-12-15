@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.*
 
 interface RequestStore {
     suspend fun prepare(scope: RoleAccessScope, chatId: String, text: String, requestId: String): RequestSnapshot
+    suspend fun prepareFollowUp(scope: RoleAccessScope, chatId: String, text: String, requestId: String, previous: ModelConfigData): RequestSnapshot =
+        throw ChatFailure("ACCESS")
     suspend fun prepareWithImage(scope:RoleAccessScope,chatId:String,text:String,image:PromptImage?,requestId:String):RequestSnapshot {
         if(image!=null)throw ChatFailure("VISION_DISABLED")
         return prepare(scope,chatId,text,requestId)
@@ -42,8 +44,19 @@ interface RequestStore {
     }
 }
 
-class RoomRequestStore(private val db: AppDatabase) : RequestStore {
+class RoomRequestStore(
+    private val db: AppDatabase,
+    private val timeAwareness: (RoleAccessScope) -> Boolean = { false }
+) : RequestStore {
+    val contexts = PrivateChatContexts(db)
     override suspend fun prepare(scope:RoleAccessScope,chatId:String,text:String,requestId:String)=prepareWithImage(scope,chatId,text,null,requestId)
+    override suspend fun prepareFollowUp(scope: RoleAccessScope, chatId: String, text: String, requestId: String, previous: ModelConfigData): RequestSnapshot = db.withTransaction {
+        val chat = db.dao().chat(scope.roleId, scope.spaceId, chatId) ?: throw ChatFailure("ACCESS")
+        val config = db.dao().config(chat.configId) ?: throw ChatFailure("MODEL_CONFIG_CHANGED")
+        // The queued text was approved for the previous reply's model service. Check before inserting messages.
+        if (config.id != previous.id || config.version != previous.version) throw ChatFailure("MODEL_CONFIG_CHANGED")
+        preparePayload(scope, chatId, text, null, null, null, null, null, requestId)
+    }
     override suspend fun prepareWithImage(scope:RoleAccessScope,chatId:String,text:String,image:PromptImage?,requestId:String)=prepareWithContent(scope,chatId,text,image,null,requestId)
     override suspend fun prepareWithContent(scope:RoleAccessScope,chatId:String,text:String,image:PromptImage?,material:PromptMaterial?,requestId:String)=prepareWithPayload(scope,chatId,text,image,material,null,requestId)
     override suspend fun prepareWithPayload(scope: RoleAccessScope, chatId: String, text: String, image:PromptImage?,material:PromptMaterial?,sticker:PromptSticker?, requestId: String): RequestSnapshot = db.withTransaction {
@@ -88,16 +101,11 @@ class RoomRequestStore(private val db: AppDatabase) : RequestStore {
             MessageQuoteSnapshot(original.id,speaker,original.content.take(12000))
         }
         val now = maxOf(System.currentTimeMillis(),(history.maxOfOrNull { it.createdAt } ?: 0L)+1)
-        // Keep the stored reply text clean while giving the model the exact referenced message as context.
         // A voice-only turn still needs text for history and the model; the UI renders the bubble instead.
         val storedText=if(text.isBlank()&&frozenVoice!=null)frozenVoice.label() else text
-        val modelText=frozenQuote?.let {"引用消息（${it.speaker}）：\n${it.preview}\n\n用户回复：\n$storedText"}?:storedText
-        val homeState=db.home().home()?.value()
-        val petSummary=if(role.isRaw())null else homeState?.let {home->
-            home.pet?.takeIf {home.residents[role.id]?.role==scope}?.let {HomePetRules.promptSummary(it,now,role.id)}
-        }
-        val resolved = RequestContext.resolve(scope,role,chat,history,modelText,db.worldbook().read(scope.roleId,scope.spaceId),db.relationships().read(scope.roleId,scope.spaceId),historyAttachments,frozenImage,historyMaterials,frozenMaterial,historyStickers,frozenSticker,config.visionEnabled,
-            db.memories().read(scope.roleId,scope.spaceId),db.environment().profile(scope.roleId,scope.spaceId),now,plannerEntries=db.planner().readPlanner(scope.roleId,scope.spaceId),cycleRecords=db.planner().readCycles(scope.roleId,scope.spaceId),presets=db.preset().read(scope.roleId,scope.spaceId),homeSummary=petSummary)
+        val resolved = RequestContext.resolve(scope,db.chatIdentity(role),chat,history,storedText,db.worldbook().read(scope.roleId,scope.spaceId),db.relationships().read(scope.roleId,scope.spaceId),historyAttachments,frozenImage,historyMaterials,frozenMaterial,historyStickers,frozenSticker,config.visionEnabled,
+            db.memories().read(scope.roleId,scope.spaceId),db.environment().profile(scope.roleId,scope.spaceId),now,plannerEntries=db.planner().readPlanner(scope.roleId,scope.spaceId),cycleRecords=db.planner().readCycles(scope.roleId,scope.spaceId),presets=db.preset().read(scope.roleId,scope.spaceId),
+            currentQuote=frozenQuote, timeAware=timeAwareness(scope))
         val reply = UUID.randomUUID().toString()
         val userId=UUID.randomUUID().toString()
         dao.insertMessages(listOf(
@@ -142,25 +150,136 @@ class RoomRequestStore(private val db: AppDatabase) : RequestStore {
     }
 }
 
-data class RunningRequest(val scope: RoleAccessScope, val chatId: String, val group:GroupRequestIdentity?=null,val thinking:Boolean=false)
+data class RunningRequest(val scope: RoleAccessScope, val chatId: String, val group:GroupRequestIdentity?=null,
+    val thinking:Boolean=false, val followUpAnchor:String?=null)
 data class CompletedRequest(val requestId:String,val assistantId:String,val scope:RoleAccessScope,
     val chatId:String,val text:String,val state:MessageState,val errorCode:String)
-private data class RequestHandle(val job:Job,val result:Deferred<CompletedRequest>)
+data class QueuedFollowUp(val id: String, val scope: RoleAccessScope, val chatId: String, val text: String,
+    val waiting: Boolean = true)
+data class RunningChatSummary internal constructor(
+    val scope: RoleAccessScope, val chatId: String, val foreground: Boolean, internal val job: Job
+)
+private data class RequestHandle(val job:Job,val result:Deferred<CompletedRequest>,val config:ModelConfigData,val accessVersion:Long)
 
 class ChatCoordinator(private val store: RequestStore, private val service: AIService,
     private val credentials: Credentials, private val coroutineScope: CoroutineScope,
     private val accessAllowed:()->Boolean={true},private val accessVersion:()->Long={0},private val clock: () -> Long = { System.nanoTime()/1_000_000 }) {
     private val mutex = Mutex()
-    private var job: Job? = null
+    private var active: RequestHandle? = null
     private var activeScope: RoleAccessScope? = null
     private val _running=MutableStateFlow<RunningRequest?>(null)
     val running: StateFlow<RunningRequest?> = _running.asStateFlow()
     private val _busyChat = MutableStateFlow<String?>(null)
     val busyChat: StateFlow<String?> = _busyChat.asStateFlow()
+    private val _followUps = MutableStateFlow<Map<String,QueuedFollowUp>>(emptyMap())
+    val followUps = _followUps.asStateFlow()
     val errors = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private val summary = MutableStateFlow<RunningChatSummary?>(null)
+    val summarizing = summary.asStateFlow()
+
+    private fun contexts(): PrivateChatContexts {
+        if (store !is RoomRequestStore) throw ChatFailure("ACCESS")
+        return store.contexts
+    }
+
+    private fun requireAccess(epoch: Long) {
+        if (!accessAllowed() || accessVersion() != epoch) throw ChatFailure("LOCKED")
+    }
+
+    suspend fun chatContext(scope: RoleAccessScope, chatId: String): ChatContextView {
+        val epoch = accessVersion()
+        requireAccess(epoch)
+        return contexts().view(scope, chatId).also { requireAccess(epoch) }
+    }
+
+    suspend fun saveChatContext(expected: ChatContextView, settings: ChatContextSettings, retained: List<PendingChatMemory>): ChatContextView =
+        mutex.withLock {
+            val epoch = accessVersion()
+            requireAccess(epoch)
+            if (_busyChat.value == expected.chatId || summary.value?.chatId == expected.chatId) {
+                throw ChatFailure("MODEL_GENERATION_BUSY")
+            }
+            contexts().save(expected, settings, retained) { requireAccess(epoch) }
+        }
+
+    private suspend fun summarize(work: SummaryWork, epoch: Long): Int {
+        val contexts = contexts()
+        val check = { requireAccess(epoch) }
+        val generated = withContext(Dispatchers.IO) {
+            ChatSummary.generate(work, service, credentials, check) { contexts.verify(work) }
+        }
+        currentCoroutineContext().ensureActive()
+        check()
+        return contexts.commit(work, generated, check)
+    }
+
+    suspend fun summarizeNow(expected: ChatContextView): Int = kotlinx.coroutines.coroutineScope {
+        val epoch = accessVersion()
+        val owner = UUID.randomUUID().toString()
+        val task = RunningChatSummary(expected.role.scope(), expected.chatId, true, currentCoroutineContext().job)
+        mutex.withLock {
+            requireAccess(epoch)
+            if (_followUps.value.values.any { it.waiting } || !ModelGenerationGate.acquire(owner)) {
+                throw ChatFailure("MODEL_GENERATION_BUSY")
+            }
+            summary.value = task
+        }
+        try {
+            summarize(contexts().manual(expected), epoch)
+        } catch (_: TimeoutCancellationException) {
+            throw ChatFailure("TIMEOUT")
+        } finally {
+            summary.compareAndSet(task, null)
+            ModelGenerationGate.release(owner)
+        }
+    }
+
+    private suspend fun reportSummaryErrors(block: suspend () -> Unit) {
+        try { block() }
+        catch (_: TimeoutCancellationException) { errors.tryEmit("TIMEOUT") }
+        catch (e: CancellationException) { throw e }
+        catch (e: ChatFailure) { errors.tryEmit(e.code) }
+        catch (_: Exception) { errors.tryEmit("STORAGE") }
+    }
+
+    // 回复已提交。总结有独立的失败与取消边界，不能把已完成的回复改成失败或重复入库。
+    private suspend fun afterReply(snapshot: RequestSnapshot, epoch: Long): Boolean {
+        var transferred = false
+        reportSummaryErrors {
+            currentCoroutineContext().ensureActive()
+            requireAccess(epoch)
+            val work = contexts().automatic(snapshot) ?: return@reportSummaryErrors
+            currentCoroutineContext().ensureActive()
+            requireAccess(epoch)
+            if (work.plan.foreground) {
+                val task = RunningChatSummary(snapshot.scope, snapshot.chatId, true, currentCoroutineContext().job)
+                summary.value = task
+                try { summarize(work, epoch) } finally { summary.compareAndSet(task, null) }
+            } else if (_followUps.value[snapshot.chatId]?.waiting != true) {
+                // 后台任务沿用本轮的生成锁。新发送可以停止它，未提交的轮次仍在下次总结范围内。
+                val job = coroutineScope.launch(start = CoroutineStart.LAZY) {
+                    reportSummaryErrors { summarize(work, epoch) }
+                }
+                val task = RunningChatSummary(snapshot.scope, snapshot.chatId, false, job)
+                summary.value = task
+                job.invokeOnCompletion {
+                    summary.compareAndSet(task, null)
+                    ModelGenerationGate.release(snapshot.requestId)
+                }
+                transferred = true
+                job.start()
+            }
+        }
+        return transferred
+    }
+
+    private suspend fun stopSummary(matches: (RunningChatSummary) -> Boolean) {
+        val task = summary.value ?: return
+        if (matches(task)) task.job.cancelAndJoin()
+    }
 
     suspend fun send(scope: RoleAccessScope, chatId: String, text: String, image:PromptImage?=null,material:PromptMaterial?=null,sticker:PromptSticker?=null,quote:MessageQuoteSnapshot?=null,voice:PromptVoice?=null): Boolean =
-        start(scope,chatId,text,image,material,sticker,quote=quote,voice=voice)!=null
+        start(scope,chatId,text,image,material,sticker,quote=quote,voice=voice,allowsFollowUp=true)!=null
 
     // A frozen store belongs to this request; group and private sends share one lock and job.
     suspend fun sendGroup(groupStore:RequestStore, scope:RoleAccessScope, group:GroupAccessScope, text:String):Boolean =
@@ -177,19 +296,81 @@ class ChatCoordinator(private val store: RequestStore, private val service: AISe
         }
     }
 
-    private suspend fun start(scope:RoleAccessScope,chatId:String,text:String,image:PromptImage?,material:PromptMaterial?,sticker:PromptSticker?, requestStore:RequestStore=store, expectedGroup:GroupAccessScope?=null,quote:MessageQuoteSnapshot?=null,voice:PromptVoice?=null):RequestHandle? = mutex.withLock {
+    suspend fun queueFollowUp(scope: RoleAccessScope, chatId: String, afterRequestId: String, text: String): Boolean = mutex.withLock {
+        require(text.isNotBlank() && text.length <= 12000)
+        if (!accessAllowed()) throw ChatFailure("LOCKED")
+        val running = _running.value
+        val predecessor = active
+        if (running == null || running.followUpAnchor != afterRequestId || running.scope != scope || running.chatId != chatId ||
+            predecessor == null || !predecessor.job.isActive || predecessor.accessVersion != accessVersion() ||
+            _followUps.value.containsKey(chatId)) return@withLock false
+        val followUp = QueuedFollowUp(UUID.randomUUID().toString(), scope, chatId, text)
+        _followUps.value += chatId to followUp
+        coroutineScope.launch { dispatchFollowUp(followUp, predecessor) }
+        true
+    }
+
+    suspend fun withdrawFollowUp(followUp: QueuedFollowUp): Boolean = mutex.withLock {
+        if (!accessAllowed()) throw ChatFailure("LOCKED")
+        if (_followUps.value[followUp.chatId]?.id != followUp.id) return@withLock false
+        _followUps.value -= followUp.chatId
+        true
+    }
+
+    suspend fun discardFollowUps(scope: RoleAccessScope, chatId: String? = null) = mutex.withLock {
+        _followUps.value = _followUps.value.filterValues { it.scope != scope || (chatId != null && it.chatId != chatId) }
+    }
+
+    private suspend fun dispatchFollowUp(followUp: QueuedFollowUp, predecessor: RequestHandle) {
+        // Join outside the send lock. Stop and data mutations can hold it while joining this same reply.
+        predecessor.job.join()
+        val completed = try { predecessor.result.await().state == MessageState.COMPLETE }
+        catch (_: Exception) { currentCoroutineContext().ensureActive(); false }
+        mutex.withLock {
+            val chatId = followUp.chatId
+            if (_followUps.value[chatId] != followUp) return@withLock
+            if (!accessAllowed() || accessVersion() != predecessor.accessVersion) {
+                _followUps.value -= chatId
+                return@withLock
+            }
+            if (!completed) {
+                _followUps.value += chatId to followUp.copy(waiting = false)
+                return@withLock
+            }
+            val handle = try {
+                startLocked(chatId, store, null, allowsFollowUp = true, permissionVersion = predecessor.accessVersion) { requestId ->
+                    store.prepareFollowUp(followUp.scope, chatId, followUp.text, requestId, predecessor.config)
+                } ?: throw ChatFailure("MODEL_GENERATION_BUSY")
+            } catch (e: CancellationException) { throw e }
+              catch (e: ChatFailure) { errors.tryEmit(e.code); null }
+              catch (_: IllegalArgumentException) { errors.tryEmit("INPUT"); null }
+              catch (_: Exception) { errors.tryEmit("STORAGE"); null }
+            if (handle == null) _followUps.value += chatId to followUp.copy(waiting = false)
+            else _followUps.value -= chatId
+        }
+    }
+
+    private suspend fun start(scope:RoleAccessScope,chatId:String,text:String,image:PromptImage?,material:PromptMaterial?,sticker:PromptSticker?, requestStore:RequestStore=store, expectedGroup:GroupAccessScope?=null,quote:MessageQuoteSnapshot?=null,voice:PromptVoice?=null,allowsFollowUp:Boolean=false):RequestHandle? = mutex.withLock {
+        if (_followUps.value.values.any { it.waiting }) return@withLock null
+        startLocked(chatId, requestStore, expectedGroup, allowsFollowUp) { requestId ->
+            if(voice!=null)requestStore.prepareWithVoice(scope,chatId,text,voice,quote,requestId)
+            else if(quote!=null)requestStore.prepareWithQuote(scope,chatId,text,image,material,sticker,quote,requestId)
+            else when {sticker!=null->requestStore.prepareWithPayload(scope,chatId,text,image,material,sticker,requestId);material!=null->requestStore.prepareWithContent(scope,chatId,text,image,material,requestId);image!=null->requestStore.prepareWithImage(scope,chatId,text,image,requestId);else->requestStore.prepare(scope,chatId,text,requestId)}
+        }
+    }
+
+    private suspend fun startLocked(chatId: String, requestStore: RequestStore, expectedGroup: GroupAccessScope?, allowsFollowUp: Boolean,
+        permissionVersion: Long = accessVersion(), prepare: suspend (String) -> RequestSnapshot): RequestHandle? {
         currentCoroutineContext().ensureActive()
-        val permissionVersion=accessVersion()
         fun allowed()=accessAllowed()&&accessVersion()==permissionVersion
-        if(!accessAllowed())throw ChatFailure("LOCKED")
-        if (job?.isActive == true) return null
+        if(!allowed())throw ChatFailure("LOCKED")
+        if (active?.job?.isActive == true) return null
+        stopSummary { !it.foreground }
+        if (!allowed()) throw ChatFailure("LOCKED")
         val requestId=UUID.randomUUID().toString()
         if(!ModelGenerationGate.acquire(requestId))return null
         val snapshot = try {
-            val prepared=if(voice!=null)requestStore.prepareWithVoice(scope,chatId,text,voice,quote,requestId)
-                else if(quote!=null)requestStore.prepareWithQuote(scope,chatId,text,image,material,sticker,quote,requestId)
-                else when {sticker!=null->requestStore.prepareWithPayload(scope,chatId,text,image,material,sticker,requestId);material!=null->requestStore.prepareWithContent(scope,chatId,text,image,material,requestId);image!=null->requestStore.prepareWithImage(scope,chatId,text,image,requestId);else->requestStore.prepare(scope,chatId,text,requestId)}
-            prepared.also {if(it.group?.group!=expectedGroup)throw ChatFailure("ACCESS")}
+            prepare(requestId).also {if(it.group?.group!=expectedGroup)throw ChatFailure("ACCESS")}
         }
             catch(e:Exception){ModelGenerationGate.release(requestId);throw e}
         if(!allowed()||!currentCoroutineContext().isActive) {
@@ -199,7 +380,7 @@ class ChatCoordinator(private val store: RequestStore, private val service: AISe
             throw ChatFailure("LOCKED")
         }
         activeScope = snapshot.scope
-        _running.value=RunningRequest(snapshot.scope,chatId,snapshot.group)
+        _running.value=RunningRequest(snapshot.scope,chatId,snapshot.group,followUpAnchor=requestId.takeIf { allowsFollowUp })
         _busyChat.value = chatId
         val result=CompletableDeferred<CompletedRequest>()
         val created = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -207,6 +388,7 @@ class ChatCoordinator(private val store: RequestStore, private val service: AISe
             var first = -1L
             var persisted = started
             val content = StringBuilder()
+            var replied = false
             suspend fun update(state: MessageState, error: String = "") = requestStore.update(snapshot,content.toString(),state,error,first,clock()-started)
             suspend fun complete(state:MessageState,error:String="") {
                 requestStore.complete(snapshot,content.toString(),state,error,first,clock()-started)
@@ -238,6 +420,7 @@ class ChatCoordinator(private val store: RequestStore, private val service: AISe
                 currentCoroutineContext().ensureActive()
                 if(!allowed())throw CancellationException("LOCKED")
                 complete(MessageState.COMPLETE)
+                replied = true
             } catch (e: TimeoutCancellationException) {
                 try {withContext(NonCancellable){complete(MessageState.FAILED,"TIMEOUT")}}
                 catch (_: Exception) {result.completeExceptionally(ChatFailure("STORAGE"));errors.tryEmit("STORAGE")}
@@ -250,28 +433,62 @@ class ChatCoordinator(private val store: RequestStore, private val service: AISe
                 val code = when(e) {is ChatFailure->e.code;is com.ai.assistance.operit.core.tools.ToolFailure->e.code;else->"STORAGE"}
                 try { complete(MessageState.FAILED,code) } catch (_: Exception) {result.completeExceptionally(ChatFailure("STORAGE"));errors.tryEmit("STORAGE")}
                 errors.tryEmit(code)
-            } finally { _busyChat.value=null; _running.value=null;ModelGenerationGate.release(requestId) }
+            } finally {
+                var transferred = false
+                try {
+                    if (replied && requestStore === store && store is RoomRequestStore && snapshot.group == null && !snapshot.role.isRaw()) {
+                        _running.value = _running.value?.copy(thinking = false, followUpAnchor = null)
+                        transferred = afterReply(snapshot, permissionVersion)
+                    }
+                } finally {
+                    _busyChat.value = null
+                    _running.value = null
+                    if (!transferred) ModelGenerationGate.release(requestId)
+                }
+            }
         }
-        job=created
         created.invokeOnCompletion {failure->if(!result.isCompleted)result.completeExceptionally(failure?:ChatFailure("STORAGE"))}
-        RequestHandle(created,result)
+        val handle = RequestHandle(created, result, snapshot.config, permissionVersion)
+        active = handle
+        return handle
     }
-    suspend fun cancel() = mutex.withLock { job?.cancelAndJoin() }
-    suspend fun mutateAll(block:suspend ()->Unit)=mutex.withLock {job?.cancelAndJoin();block()}
+
+    private fun pauseFollowUps(matches: (QueuedFollowUp) -> Boolean) {
+        _followUps.value = _followUps.value.mapValues { (_, followUp) ->
+            if (followUp.waiting && matches(followUp)) followUp.copy(waiting = false) else followUp
+        }
+    }
+
+    suspend fun cancel(discardFollowUps: Boolean = false) = mutex.withLock {
+        if (discardFollowUps) _followUps.value = emptyMap()
+        else pauseFollowUps { true }
+        active?.job?.cancelAndJoin()
+        stopSummary { true }
+    }
+    suspend fun mutateAll(block:suspend ()->Unit)=mutex.withLock {
+        pauseFollowUps { true }
+        active?.job?.cancelAndJoin()
+        stopSummary { true }
+        block()
+    }
 
     suspend fun mutateGroup(scope:GroupAccessScope, block:suspend ()->Unit)=mutex.withLock {
-        if(_running.value?.group?.group==scope)job?.cancelAndJoin()
+        if(_running.value?.group?.group==scope)active?.job?.cancelAndJoin()
         block()
     }
     suspend fun mutateRoleAndGroups(scope:RoleAccessScope, belongs:suspend (GroupAccessScope)->Boolean, block:suspend ()->Unit)=mutex.withLock {
         val running=_running.value
-        if(running!=null && (running.scope==scope || running.group?.let {belongs(it.group)}==true))job?.cancelAndJoin()
+        pauseFollowUps { it.scope == scope }
+        if(running!=null && (running.scope==scope || running.group?.let {belongs(it.group)}==true))active?.job?.cancelAndJoin()
+        stopSummary { it.scope == scope }
         block()
     }
 
     // Hold the same lock used by send until deletion commits; no new request can race into it.
     suspend fun mutate(scope: RoleAccessScope, chatId: String? = null, block: suspend () -> Unit) = mutex.withLock {
-        if(activeScope==scope && (chatId==null || _busyChat.value==chatId)) job?.cancelAndJoin()
+        pauseFollowUps { it.scope == scope && (chatId == null || it.chatId == chatId) }
+        if(activeScope==scope && (chatId==null || _busyChat.value==chatId)) active?.job?.cancelAndJoin()
+        stopSummary { it.scope == scope && (chatId == null || it.chatId == chatId) }
         block()
     }
 }

@@ -124,10 +124,15 @@ class PlayStorageAndroidTest {
             try {
                 helper.writableDatabase;helper.close()
                 val opened=Room.databaseBuilder(context,AppDatabase::class.java,name).openHelperFactory(SupportOpenHelperFactory(key.copyOf()))
-                    .addMigrations(AppDatabase.MIGRATION_28_29,AppDatabase.MIGRATION_29_30,AppDatabase.MIGRATION_30_31,
-                        AppDatabase.MIGRATION_31_32,AppDatabase.MIGRATION_32_33,AppDatabase.MIGRATION_33_34).build();db=opened
+                    .addMigrations(*AppDatabase.schemaMigrations.toTypedArray()).build();db=opened
                 if(orphan) {
-                    try {opened.dao().role("role");fail()}catch(_:IllegalStateException){}
+                    try {
+                        opened.dao().role("role")
+                        fail("An invalid chat owner must reject the upgrade")
+                    } catch(e:IllegalStateException) {
+                        val expected=if(legacyVersion==28)"Invalid chat ownership before play upgrade"else"Invalid chat ownership"
+                        assertEquals(expected,e.message)
+                    }
                     opened.close();db=null
                     val old=helper.readableDatabase;assertEquals(legacyVersion,old.version)
                     old.query("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='homes'").use {assertTrue(it.moveToFirst());assertEquals(0,it.getInt(0))}
@@ -140,7 +145,7 @@ class PlayStorageAndroidTest {
                     opened.openHelper.readableDatabase.query("SELECT content,state,errorCode FROM messages WHERE id='reply'").use {
                         assertTrue(it.moveToFirst());assertEquals("KEEP-PARTIAL",it.getString(0));assertEquals("FAILED",it.getString(1));assertEquals("INTERRUPTED",it.getString(2))}
                     assertTrue(opened.play().sessions("role","space","chat").isEmpty())
-                    assertEquals(34,opened.openHelper.readableDatabase.version)
+                    assertEquals(AppDatabase.schemaMigrations.last().endVersion,opened.openHelper.readableDatabase.version)
                 }
             }finally {db?.close();helper.close();context.deleteDatabase(name);vault.removeCredential(ref);key.fill(0)}
         }

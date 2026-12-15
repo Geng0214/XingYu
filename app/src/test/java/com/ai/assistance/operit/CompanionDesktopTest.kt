@@ -1,6 +1,5 @@
 package com.ai.assistance.operit
 
-import com.ai.assistance.operit.ui.main.CompanionDockConfig
 import com.ai.assistance.operit.ui.main.CompanionDockDestination
 import com.ai.assistance.operit.ui.main.DesktopLayout
 import com.ai.assistance.operit.ui.main.DesktopLayoutValues
@@ -12,24 +11,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CompanionDesktopTest {
-    @Test fun dockSettingsNormalizeLegacyOrderAndRoundTripHiddenDestinations() {
-        val saved=CompanionDockConfig.fromStoredValues("settings,chat,settings,unknown","settings,chat,unknown")
-        assertEquals(
-            listOf(CompanionDockDestination.SETTINGS,CompanionDockDestination.CHAT,CompanionDockDestination.COMPANION,CompanionDockDestination.SCHEDULE),
-            saved.order
-        )
-        assertEquals(setOf(CompanionDockDestination.SETTINGS,CompanionDockDestination.CHAT),saved.visible)
-        assertEquals(saved,CompanionDockConfig.fromStoredValues(saved.orderValue(),saved.visibleValue()))
-    }
-
-    @Test fun firstDockReadShowsEveryPageInItsDefaultOrder() {
-        assertEquals(CompanionDockConfig.DEFAULT,CompanionDockConfig.fromStoredValues(null,null))
-    }
-
-    @Test fun previousPluginDockPositionBecomesTheScheduleTab() {
-        val saved=CompanionDockConfig.fromStoredValues("chat,roles,companion,settings","chat,roles")
-        assertEquals(listOf(CompanionDockDestination.CHAT,CompanionDockDestination.SCHEDULE,CompanionDockDestination.COMPANION,CompanionDockDestination.SETTINGS),saved.order)
-        assertEquals(setOf(CompanionDockDestination.CHAT,CompanionDockDestination.SCHEDULE),saved.visible)
+    @Test fun fixedDockKeepsMomentsSecondAndHomeCentered() {
+        assertEquals(CompanionDockDestination.MOMENTS, CompanionDockDestination.entries[1])
+        assertEquals(CompanionDockDestination.HOME, CompanionDockDestination.entries[2])
     }
 
     @Test fun desktopLayoutEncodingRoundTripsPersonalSectionsAndSizes() {
@@ -60,8 +44,8 @@ class CompanionDesktopTest {
 
     @Test fun todaySummaryOptionsPreserveFirstReadDefaultsAndExplicitEmptySelection() {
         assertEquals(TodayOptions(),TodayOptions.fromStoredValue(null))
-        assertEquals(TodayOptions(false,false,false),TodayOptions.fromStoredValue(""))
-        val saved=TodayOptions(schedule=true,tasks=false,garden=true)
+        assertEquals(TodayOptions(false,false),TodayOptions.fromStoredValue(""))
+        val saved=TodayOptions(schedule=true,tasks=false)
         assertEquals(saved,TodayOptions.fromStoredValue(saved.storedValue()))
     }
 }

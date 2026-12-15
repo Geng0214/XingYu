@@ -6,12 +6,10 @@ import com.ai.assistance.operit.data.model.*
 
 data class PlayUi(val token:String,val role:RoleAccessScope,val chatId:String,
     val activities:List<PlaySessionRow> = emptyList(),val selectedId:String?=null,val view:PlayView?=null,
-    val approval:FrozenPlayTurn?=null,val error:String?=null,val draft:String="",val adventureForm:AdventureSetup?=null,
-    val reward:PlayRewardPending?=null) {
-    fun selected(id:String?)=copy(selectedId=id,view=null,approval=null,error=null,draft="",reward=null)
+    val approval:FrozenPlayTurn?=null,val error:String?=null,val draft:String="",val adventureForm:AdventureSetup?=null) {
+    fun selected(id:String?)=copy(selectedId=id,view=null,approval=null,error=null,draft="")
     fun withDraft(id:String?,text:String)=if(id!=null&&id==selectedId)copy(draft=text)else this
 }
-data class PlayRewardPending(val id:String,val preview:HomeRewardPreview,val error:String?=null)
 
 // Private text lives only in the ViewModel. Do not put it in a plaintext saved-state Bundle.
 data class AdventureSetup(val title:String="把灯带回海边",val user:String="我",val partner:String,val originalPartner:String=partner) {

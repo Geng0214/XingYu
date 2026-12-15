@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,16 +40,22 @@ import com.ai.assistance.operit.data.model.StickerAssets
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun StickerLibraryDialog(role:RoleEntity,state:CompanionState,vm:CompanionViewModel,onImport:()->Unit,onEmoji:(String)->Unit,onDismiss:()->Unit) {
-    var favoritesOnly by remember {mutableStateOf(false)}
-    var deleting by remember {mutableStateOf<StickerAsset?>(null)}
+@Composable internal fun StickerLibraryDialog(role:RoleEntity,state:CompanionState,vm:CompanionViewModel,onImport:()->Unit,onDismiss:()->Unit) {
+    val imports = LocalAiyuStickerPicker.current.imports
+    var favoritesOnly by remember(role.scope()) {mutableStateOf(false)}
+    var deleting by remember(role.scope()) {mutableStateOf<StickerAsset?>(null)}
     val assets=state.stickerAssets.filter {!favoritesOnly||it.favorite}
-    AlertDialog(onDismissRequest=onDismiss,title={Text("表情与本机素材")},text={
+    AlertDialog(onDismissRequest=onDismiss,title={Text("管理表情包")},text={
         Column(Modifier.heightIn(max=560.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            Text("仅显示 ${role.name} 的空间",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
-            Text("常用表情",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold)
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                StickerAssets.EMOJI.forEach {emoji->Surface(shape=RoundedCornerShape(13.dp),color=MaterialTheme.colorScheme.surfaceVariant,modifier=Modifier.clickable {onEmoji(emoji);onDismiss()}) {Text(emoji,Modifier.padding(horizontal=11.dp,vertical=8.dp),style=MaterialTheme.typography.titleLarge)}}
+            Text("${role.name} 的空间 · 已用 ${state.stickerAssets.size} / ${StickerAssets.MAX_PER_ROLE}",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
+            OutlinedButton(
+                onClick = { imports.open(role.scope()); onDismiss() },
+                enabled = !state.working && state.scope == role.scope() && state.stickerAssets.size < StickerAssets.MAX_PER_ROLE,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Collections, null)
+                Spacer(Modifier.width(8.dp))
+                Text("批量导入爱语表情包")
             }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text("本机素材",Modifier.weight(1f),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold)
@@ -68,7 +75,13 @@ import com.ai.assistance.operit.data.model.StickerAssets
 }
 
 @Composable private fun StickerAssetCard(asset:StickerAsset,working:Boolean,onChoose:()->Unit,onFavorite:()->Unit,onDelete:()->Unit) {
-    val bitmap=remember(asset.sha256){BitmapFactory.decodeByteArray(asset.data,0,asset.data.size)}
+    // 一批导入后管理页会同时绘制整库。仅按卡片尺寸解码，避免一次常驻 64 张原尺寸位图。
+    val edge = with(LocalDensity.current) { 116.dp.roundToPx() }
+    val bitmap = remember(asset.sha256, edge) {
+        val options = BitmapFactory.Options().apply { inSampleSize = 1 }
+        while (maxOf(asset.width, asset.height) / (options.inSampleSize * 2) >= edge) options.inSampleSize *= 2
+        BitmapFactory.decodeByteArray(asset.data, 0, asset.data.size, options)
+    }
     Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceVariant,modifier=Modifier.width(116.dp)) {
         Column(horizontalAlignment=Alignment.CenterHorizontally) {
             if(bitmap!=null)Image(bitmap.asImageBitmap(),asset.displayName,Modifier.fillMaxWidth().height(86.dp).clip(RoundedCornerShape(topStart=18.dp,topEnd=18.dp)).clickable(enabled=!working,onClick=onChoose),contentScale=ContentScale.Crop)

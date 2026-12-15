@@ -47,17 +47,73 @@ class BackupAndroidTest {
         f.vault.setPrivacyLock(true)
         return role
     }
+    @Test fun mealAndPetCommitTogetherAndRemovingCoOwnerKeepsTheYard() = runBlocking {
+        val f = fixture()
+        try {
+            val owner = seed(f, "owner")
+            val dao = f.db.petSpace()
+            val pet = RoomPet(name = "团子", breed = CatBreed.CLOUD, adoptedAt = 100L, coOwnerId = owner.id)
+            dao.adopt(pet)
+            dao.visitYard()
+            suspend fun read() = YardCodec.decode(requireNotNull(dao.yard()).stateJson)
+            dao.play(read(), YardAction.Fish, 101L)
+            dao.play(read(), YardAction.Gather(0), 102L)
+            dao.play(read(), YardAction.Craft(YardRecipe.GRILLED_FISH), 103L)
+            val cooked = read()
+            dao.care(PetCare.REST, 200L)
+            try {
+                dao.play(cooked, YardAction.FeedFish, 199L)
+                fail("Pet clock must reject the meal")
+            } catch (failure: ChatFailure) {
+                assertEquals("PET_CLOCK", failure.code)
+            }
+            assertEquals(cooked, read())
+            dao.play(cooked, YardAction.FeedFish, 201L)
+            try {
+                dao.play(cooked, YardAction.FeedFish, 202L)
+                fail("Stale bag must be rejected")
+            } catch (failure: ChatFailure) {
+                assertEquals("YARD_CHANGED", failure.code)
+            }
+            RoleRepository(f.db).deleteRole(owner.scope())
+            assertEquals(pet.copy(coOwnerId = null, fedAt = 201L, restedAt = 200L), dao.current())
+            assertEquals(0, read().stock(YardItem.GRILLED_FISH))
+        } finally { close(f) }
+    }
     @Test fun encryptedRoundTripAppendsPreservesExistingKeysLockAndImages()=runBlocking {
         val a=fixture();val b=fixture()
         try {
-            seed(a,"source");val existing=seed(b,"target");val originalKey=b.vault.databaseKey(true)
+            val owner = seed(a, "source")
+            val existing = seed(b, "target")
+            val originalKey = b.vault.databaseKey(true)
+            val originalPet = RoomPet(name = "小满", breed = CatBreed.SUN, adoptedAt = 100L, fedAt = 200L,
+                coOwnerId = owner.id)
+            a.db.petSpace().adopt(originalPet)
+            a.db.petSpace().visitYard()
+            a.db.petSpace().play(YardState(), YardAction.Fish, 205L)
             val source=BackupRepository(a.db,a.vault).snapshot(true){}
             val password="备份跨设备测试-very-long-pass".toCharArray()
             val encrypted=BackupFormat.encrypt(source,password)
             assertFalse(encrypted.toString(Charsets.UTF_8).contains(marker))
             val decoded=BackupFormat.decrypt(encrypted,password)
             val repo=BackupRepository(b.db,b.vault)
-            repo.restore(decoded,{});repo.restore(decoded,{})
+            val imported = repo.restore(decoded, {})
+            assertEquals(1, imported.pets)
+            assertEquals(1, imported.yards)
+            val newOwner = b.db.dao().roles().first().single { it.id != existing.id }
+            assertNotEquals(owner.id, newOwner.id)
+            val localPet = originalPet.copy(coOwnerId = newOwner.id)
+            assertEquals(localPet, b.db.petSpace().current())
+            val fish = YardState().act(YardAction.Fish, 205L)
+            assertEquals(fish, YardCodec.decode(requireNotNull(b.db.petSpace().yard()).stateJson))
+            b.db.petSpace().play(fish, YardAction.Gather(0), 210L)
+            b.db.petSpace().care(PetCare.BATH, 300L)
+            val repeated = repo.restore(decoded, {})
+            assertEquals(0, repeated.pets)
+            assertEquals(0, repeated.yards)
+            assertEquals(localPet.copy(bathedAt = 300L), b.db.petSpace().current())
+            assertEquals(fish.act(YardAction.Gather(0), 210L),
+                YardCodec.decode(requireNotNull(b.db.petSpace().yard()).stateJson))
             assertEquals(3,b.db.dao().roles().first().size)
             assertNotNull(b.db.dao().role(existing.id));assertTrue(b.vault.privacyLockEnabled())
             assertArrayEquals(originalKey,b.vault.databaseKey(true))

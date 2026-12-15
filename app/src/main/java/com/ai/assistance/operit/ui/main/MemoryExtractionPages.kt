@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.ai.assistance.operit.api.chat.ChatContextMode
 import com.ai.assistance.operit.api.chat.MemoryCandidate
 import com.ai.assistance.operit.data.model.Memories
 
@@ -26,8 +27,15 @@ private data class CandidateDraft(val selected:Boolean,val kind:String,val title
 
 @Composable internal fun MemoryExtractionDialog(state:CompanionState,vm:CompanionViewModel) {
     val ui=state.memoryExtraction?:return
+    if (ui.frozen.contextMode == ChatContextMode.DYNAMIC) {
+        AlertDialog(onDismissRequest = vm::dismissMemoryExtraction, title = { Text("动态模式按轮总结") },
+            text = { Text("当前私聊保留最近的对话，较早轮次通过总结写入记忆。可在「上下文管理」中查看范围或立即总结。") },
+            confirmButton = { TextButton(onClick = vm::dismissMemoryExtraction) { Text("知道了") } })
+        return
+    }
     Dialog(onDismissRequest={vm.dismissMemoryExtraction()},properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(Modifier.fillMaxSize()) {
+        // 独立窗口的页面必须不透明，否则会透出主界面的背景图。
+        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
             Column(Modifier.statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
                     IconButton(onClick=vm::dismissMemoryExtraction,enabled=ui.stage!="GENERATING"){Icon(Icons.AutoMirrored.Filled.ArrowBack,"关闭")}
@@ -61,7 +69,10 @@ private data class CandidateDraft(val selected:Boolean,val kind:String,val title
         }}
         SourceMessage("你的消息",ui.frozen.source.userText)
         SourceMessage("AI 回复",ui.frozen.source.assistantText)
-        Text("模型只生成候选，不会自动写入。返回后你可以修改、取消勾选，再明确保存。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (ui.frozen.contextMode == ChatContextMode.MIXED)
+            "你可以修改或取消勾选候选。确认后加入待添加队列，下一次总结成功时写入长期记忆。"
+            else "模型只生成候选。返回后你可以修改或取消勾选，确认时写入长期记忆。",
+            style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         OutlinedButton(onClick=vm::dismissMemoryExtraction,enabled=!state.working,modifier=Modifier.weight(1f)){Text("取消")}
@@ -82,6 +93,7 @@ private data class CandidateDraft(val selected:Boolean,val kind:String,val title
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun ColumnScope.MemoryCandidatePreview(ui:MemoryExtractionUi,state:CompanionState,vm:CompanionViewModel) {
+    val staging = ui.frozen.contextMode == ChatContextMode.MIXED
     val drafts=remember(ui.frozen.id,ui.candidates){ui.candidates.map {CandidateDraft(true,it.kind,it.title,it.content)}.toMutableStateList()}
     val selected=drafts.filter {it.selected}
     val valid=selected.isNotEmpty()&&selected.all {runCatching {Memories.validate(it.kind,it.title,it.content,50,"extracted")}.isSuccess}
@@ -89,15 +101,21 @@ private data class CandidateDraft(val selected:Boolean,val kind:String,val title
         Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.secondaryContainer) {
             Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                 Text("尚未保存",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-                Text("逐条核对事实、现实与虚构分类。只有勾选并确认的内容会进入当前角色的长期记忆。")
+                Text(if (staging) "请核对事实与分类。勾选的内容会进入本次私聊的待添加队列，总结成功前不会参与记忆召回。"
+                    else "请核对事实与分类。确认后，勾选的内容会写入当前角色的长期记忆。")
             }
         }
         drafts.forEachIndexed {index,draft->CandidateEditor(index,draft,drafts)}
-        Text("保存后会记录来源消息、模型和配置版本；删除来源对话时，你需要决定断开来源还是一起删除提炼记忆。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        state.memoryError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Text(if (staging) "可在「上下文管理」中移除待添加项。删除来源消息或会话也会移除对应的待添加项。"
+            else "保存后会记录来源消息、模型和配置版本。删除来源对话时可选择保留或删除提炼记忆。",
+            style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         OutlinedButton(onClick=vm::dismissMemoryExtraction,enabled=!state.working,modifier=Modifier.weight(1f)){Text("全部放弃")}
-        Button(onClick={vm.confirmMemoryCandidates(selected.map {MemoryCandidate(it.kind,it.title.trim(),it.content)})},enabled=!state.working&&valid,modifier=Modifier.weight(1f)){Text("保存 ${selected.size} 条")}
+        Button(onClick={vm.confirmMemoryCandidates(selected.map {MemoryCandidate(it.kind,it.title.trim(),it.content)})},enabled=!state.working&&valid,modifier=Modifier.weight(1f)){
+            Text(if (staging) "加入队列（${selected.size}）" else "保存 ${selected.size} 条")
+        }
     }
 }
 

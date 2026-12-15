@@ -25,7 +25,8 @@ import com.ai.assistance.operit.data.model.*
 
 @Composable private fun WorldbookSurface(title:String,subtitle:String,leave:()->Unit,error:String?=null,content:@Composable ColumnScope.()->Unit) {
     Dialog(onDismissRequest=leave,properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(Modifier.fillMaxSize()) {
+        // 独立窗口的页面必须不透明，否则会透出主界面的背景图。
+        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
             Column(Modifier.statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
                     IconButton(onClick=leave){Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回")}
@@ -65,7 +66,7 @@ import com.ai.assistance.operit.data.model.*
                 }}
                 item {OutlinedButton(onClick={preview=true},enabled=!state.working&&loaded.chats.isNotEmpty(),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("预览实际注入")}
                     if(loaded.chats.isEmpty())Text("创建一段对话后，即可用真实会话预览注入。",style=MaterialTheme.typography.bodySmall)}
-                item {OutlinedTextField(query,{if(it.length<=80)query=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("查找条目")},supportingText={Text("${loaded.entries.size}/${Worldbook.MAX_ENTRIES} 条 · 每次注入最多 ${Worldbook.BUDGET} 字符，包含标题")})}
+                item {OutlinedTextField(query,{if(it.length<=80)query=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("查找条目")},supportingText={Text("${loaded.entries.size}/${Worldbook.MAX_ENTRIES} 条 · 每次注入预算 ${Worldbook.BUDGET} token（估算）")})}
                 val visible=loaded.entries.filter {it.title.contains(query,true)||it.content.contains(query,true)}
                 if(visible.isEmpty())item {Text(if(loaded.entries.isEmpty())"还没有世界书。可以从一个常去的地点或一条相处约定开始。"else"没有匹配的条目。",Modifier.padding(vertical=20.dp))}
                 items(visible,key={it.id}) {entry->
@@ -128,7 +129,7 @@ import com.ai.assistance.operit.data.model.*
             ChatScopePicker(chats,chatId,true,!state.working){chatId=it}
             Text("优先级：$priority",style=MaterialTheme.typography.titleSmall)
             Slider(priority.toFloat(),{priority=it.toInt()},valueRange=0f..100f,steps=99,enabled=!state.working,modifier=Modifier.semantics {contentDescription="世界书优先级"})
-            Text("数字越大越先选。每次总预算 4,000 字符，含标题与分隔；放不下的条目不截断，预览会说明原因。",style=MaterialTheme.typography.bodySmall)
+            Text("数字越小越先检查。每次注入预算为 ${Worldbook.BUDGET} token（估算），可在预览查看条目未入选的原因。",style=MaterialTheme.typography.bodySmall)
             Row(verticalAlignment=Alignment.CenterVertically){Text("保存后启用",Modifier.weight(1f));Switch(enabled,{enabled=it},enabled=!state.working,modifier=Modifier.semantics {contentDescription="保存后启用条目"})}
             if(!valid)Text("请填写名称和正文，并检查关键词、字数及会话范围。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
             Spacer(Modifier.height(8.dp))

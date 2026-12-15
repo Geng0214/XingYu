@@ -1,0 +1,120 @@
+module/source	function	start_line	end_line
+heart_love/heart_animation.html		334	336
+heart_love/heart_animation.html	typeNext	343	351
+heart_love/heart_animation.html		349	349
+heart_love/heart_animation.html		374	381
+heart_love/heart_animation.html	createExplosion	383	392
+heart_love/heart_animation.html	createFloatingParticles	394	407
+heart_love/heart_animation.html		405	405
+heart_love/heart_animation.html	createExplosionDots	409	426
+heart_love/heart_animation.html		424	424
+heart_love/heart_animation.html	createFirework	428	452
+heart_love/heart_animation.html		449	449
+heart_love/heart_animation.html	updateCombo	454	464
+heart_love/heart_animation.html		457	457
+heart_love/heart_animation.html	createAutoParticle	467	480
+heart_love/heart_animation.html		479	479
+heart_love/index.html	init	371	387
+heart_love/index.html	updateSheetChecks	389	398
+heart_love/index.html		391	393
+heart_love/index.html		395	397
+heart_love/index.html	pickThemeColor	401	405
+heart_love/index.html	setThemeColor	407	413
+heart_love/index.html	pickParticleStyle	416	420
+heart_love/index.html	setParticleStyle	422	428
+heart_love/index.html	editCustomText	431	438
+heart_love/index.html		437	437
+heart_love/index.html	saveCustomText	440	447
+heart_love/index.html	closeAllModal	450	455
+heart_love/index.html	previewHeart	458	470
+heart_love/index.html	showToast	473	478
+heart_love/index.html		477	477
+heart_love/index.html	nativeCall	480	487
+heart_love/index.html		481	486
+image_downloader/main.js	handleDownloadImage	16	52
+token_viewer/index.html	init	649	727
+token_viewer/index.html		695	697
+token_viewer/index.html		709	711
+token_viewer/index.html		714	716
+token_viewer/index.html		722	724
+token_viewer/index.html	toggleFloating	729	746
+token_viewer/index.html	updateFloatingUI	748	755
+token_viewer/index.html	togglePassthrough	757	769
+token_viewer/index.html	switchLeaveBehavior	777	798
+token_viewer/index.html		780	782
+token_viewer/index.html	switchDisplayScope	805	823
+token_viewer/index.html		807	809
+token_viewer/index.html	switchShowOnStart	830	843
+token_viewer/index.html		832	834
+token_viewer/index.html	toggleKeepLastState	845	849
+token_viewer/index.html	updateChildSwitchesEnabled	852	871
+token_viewer/index.html		858	861
+token_viewer/index.html		864	870
+token_viewer/index.html	saveSettings	873	882
+token_viewer/index.html	refreshStatsUI	884	920
+token_viewer/index.html	confirmResetStats	922	932
+token_viewer/index.html	switchMetric	942	950
+token_viewer/index.html		944	946
+token_viewer/index.html	switchGranularity	952	962
+token_viewer/index.html		954	956
+token_viewer/index.html	switchWeekStart	964	973
+token_viewer/index.html		967	969
+token_viewer/index.html	chartPrevPage	975	979
+token_viewer/index.html	chartNextPage	981	985
+token_viewer/index.html	getWeekStart	988	999
+token_viewer/index.html	formatDateMD	1002	1005
+token_viewer/index.html	formatDateDay	1008	1010
+token_viewer/index.html	formatMonth	1013	1016
+token_viewer/index.html	refreshChart	1018	1173
+token_viewer/index.html	formatVal	1131	1136
+token_viewer/index.html		1144	1158
+token_viewer/index.html	toggleChartDetail	1175	1178
+token_viewer/index.html	formatDateYMD	1180	1185
+token_viewer/index.html	refreshPriceTableUI	1188	1211
+token_viewer/index.html		1198	1210
+token_viewer/index.html	addPriceRow	1213	1227
+token_viewer/index.html	saveModelPrices	1229	1245
+token_viewer/index.html	testAddHistory	1247	1318
+token_viewer/index.html	pad	1256	1256
+token_viewer/index.html	switchSource	1323	1333
+token_viewer/index.html		1326	1328
+token_viewer/index.html	updateHistoryUI	1335	1375
+token_viewer/index.html		1343	1343
+token_viewer/index.html		1354	1371
+token_viewer/index.html	showMoreHistory	1377	1380
+token_viewer/index.html	showAllHistory	1382	1385
+token_viewer/index.html	escapeAttr	1387	1387
+token_viewer/index.html	escapeHtml	1388	1388
+token_viewer/index.html	showToast	1389	1394
+token_viewer/index.html		1393	1393
+token_viewer/index.html	nativeCall	1395	1402
+token_viewer/index.html		1396	1401
+token_viewer/main.js	safeParse	49	51
+token_viewer/main.js	getSetting	54	61
+token_viewer/main.js	setSetting	64	66
+token_viewer/main.js	loadHistory	69	72
+token_viewer/main.js	saveHistory	76	119
+token_viewer/main.js	loadHistoryArchive	121	123
+token_viewer/main.js	saveHistoryArchive	124	126
+token_viewer/main.js	loadContextSizeK	129	132
+token_viewer/main.js	loadModelPrices	136	139
+token_viewer/main.js	saveModelPrices	142	144
+token_viewer/main.js	loadTotals	147	157
+token_viewer/main.js	saveTotals	160	168
+token_viewer/main.js	nextApiCallId	171	176
+token_viewer/main.js	formatDateYMD	181	186
+token_viewer/main.js	loadDailyStats	190	192
+token_viewer/main.js	saveDailyStats	195	197
+token_viewer/main.js	appendToDailyStats	201	242
+token_viewer/main.js	zeroStat	245	247
+token_viewer/main.js	getWeekStartMode	250	252
+token_viewer/main.js	setWeekStartMode	255	257
+token_viewer/main.js	calcCost	264	280
+token_viewer/main.js	buildFloatingContent	283	297
+token_viewer/main.js	formatTime	300	304
+token_viewer/main.js	pad	302	302
+token_viewer/main.js	formatCost	307	310
+token_viewer/main.js	resolveModelName	325	344
+token_viewer/main.js	onTokenUpdate	365	442
+token_viewer/main.js	rebuildHistoryDates	449	466
+token_viewer/main.js	rebuildStatsFromHistory	472	533

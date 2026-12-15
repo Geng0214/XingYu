@@ -4,7 +4,7 @@
 
 ## 交付
 
-- 单版 Release：[APK](../../output/local-companion-0.39.0.apk)。大小 19,341,499 字节。
+- 单版 Release：APK（历史交付包未随仓库保留）。大小 19,341,499 字节。
 - SHA-256：`758724115518EF0B29D797F4F6DD55F47EF1587488D7BB7B589931126D8A6CE2`。
 - 构建入口：`./ci/build.ps1 -Tasks ':app:assembleRelease'`，最终构建成功，58 个任务，13 个执行、45 个已是最新；日志见[构建日志](final-build.log)。
 - v2 签名、16 KB 对齐及 APK 静态检查通过，实际包报告见[包检查](apk-audit.json)。历史源码压缩包与交付清单没有重新生成。

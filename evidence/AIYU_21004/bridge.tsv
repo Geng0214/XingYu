@@ -1,0 +1,82 @@
+module/source	line	caller	kind	method
+heart_love/index.html	460	previewHeart	HTML command	showModuleDialogFromHtml
+heart_love/index.html	483		HTML dispatch	call
+image_downloader/main.js	21	handleDownloadImage	QuickJS	log
+image_downloader/main.js	26	handleDownloadImage	QuickJS	log
+image_downloader/main.js	29	handleDownloadImage	QuickJS	getChatImageDir
+image_downloader/main.js	36	handleDownloadImage	QuickJS	downloadFile
+image_downloader/main.js	42	handleDownloadImage	QuickJS	log
+image_downloader/main.js	46	handleDownloadImage	QuickJS	log
+image_downloader/main.js	49	handleDownloadImage	QuickJS	attachImageToLastAssistant
+image_downloader/main.js	54	(module)	QuickJS	log
+token_viewer/index.html	651	init	HTML command	getModuleSetting
+token_viewer/index.html	657	init	HTML command	getModuleSetting
+token_viewer/index.html	665	init	HTML command	getCurrentModelName
+token_viewer/index.html	676	init	HTML command	getModuleSetting
+token_viewer/index.html	688	init	HTML command	isFloatingEnabled
+token_viewer/index.html	691	init	HTML command	isFloatingPassthrough
+token_viewer/index.html	693	init	HTML command	isShowOnStart
+token_viewer/index.html	698	init	HTML command	isKeepLastState
+token_viewer/index.html	701	init	HTML command	isSurviveOnDestroy
+token_viewer/index.html	702	init	HTML command	isPersistent
+token_viewer/index.html	703	init	HTML command	isHideInService
+token_viewer/index.html	720	init	HTML command	getModuleSetting
+token_viewer/index.html	731	toggleFloating	HTML command	setFloatingEnabled
+token_viewer/index.html	735	toggleFloating	HTML command	isSurviveOnDestroy
+token_viewer/index.html	737	toggleFloating	HTML command	showFloatingWindow
+token_viewer/index.html	743	toggleFloating	HTML command	disableFloatingWindow
+token_viewer/index.html	759	togglePassthrough	HTML command	setFloatingPassthrough
+token_viewer/index.html	761	togglePassthrough	HTML command	isFloatingVisible
+token_viewer/index.html	764	togglePassthrough	HTML command	showFloatingWindow
+token_viewer/index.html	786	switchLeaveBehavior	HTML command	setSurviveOnDestroy
+token_viewer/index.html	787	switchLeaveBehavior	HTML command	setPersistent
+token_viewer/index.html	790	switchLeaveBehavior	HTML command	showFloatingWindow
+token_viewer/index.html	794	switchLeaveBehavior	HTML command	hideFloatingWindow
+token_viewer/index.html	811	switchDisplayScope	HTML command	setHideInService
+token_viewer/index.html	818	switchDisplayScope	HTML command	hideFloatingWindow
+token_viewer/index.html	835	switchShowOnStart	HTML command	setShowOnStart
+token_viewer/index.html	838	switchShowOnStart	HTML command	setFloatingEnabled
+token_viewer/index.html	847	toggleKeepLastState	HTML command	setKeepLastState
+token_viewer/index.html	877	saveSettings	HTML command	setModuleSetting
+token_viewer/index.html	880	saveSettings	HTML command	setModuleSetting
+token_viewer/index.html	888	refreshStatsUI	HTML command	getModuleSetting
+token_viewer/index.html	891	refreshStatsUI	HTML command	getModuleSetting
+token_viewer/index.html	925	confirmResetStats	HTML command	setModuleSetting
+token_viewer/index.html	926	confirmResetStats	HTML command	setModuleSetting
+token_viewer/index.html	927	confirmResetStats	HTML command	setModuleSetting
+token_viewer/index.html	928	confirmResetStats	HTML command	setModuleSetting
+token_viewer/index.html	966	switchWeekStart	HTML command	setModuleSetting
+token_viewer/index.html	1020	refreshChart	HTML command	getModuleSetting
+token_viewer/index.html	1024	refreshChart	HTML command	getModuleSetting
+token_viewer/index.html	1028	refreshChart	HTML command	getModuleSetting
+token_viewer/index.html	1189	refreshPriceTableUI	HTML command	getModuleSetting
+token_viewer/index.html	1242	saveModelPrices	HTML command	setModuleSetting
+token_viewer/index.html	1252	testAddHistory	HTML command	getModuleSetting
+token_viewer/index.html	1258	testAddHistory	HTML command	getModuleSetting
+token_viewer/index.html	1266	testAddHistory	HTML command	getModuleSetting
+token_viewer/index.html	1268	testAddHistory	HTML command	setModuleSetting
+token_viewer/index.html	1270	testAddHistory	HTML command	setModuleSetting
+token_viewer/index.html	1273	testAddHistory	HTML command	getModuleSetting
+token_viewer/index.html	1276	testAddHistory	HTML command	setModuleSetting
+token_viewer/index.html	1277	testAddHistory	HTML command	setModuleSetting
+token_viewer/index.html	1278	testAddHistory	HTML command	setModuleSetting
+token_viewer/index.html	1279	testAddHistory	HTML command	setModuleSetting
+token_viewer/index.html	1280	testAddHistory	HTML command	setModuleSetting
+token_viewer/index.html	1284	testAddHistory	HTML command	getModuleSetting
+token_viewer/index.html	1297	testAddHistory	HTML command	setModuleSetting
+token_viewer/index.html	1298	testAddHistory	HTML command	getModuleSetting
+token_viewer/index.html	1301	testAddHistory	HTML command	setModuleSetting
+token_viewer/index.html	1304	testAddHistory	HTML command	getModuleSetting
+token_viewer/index.html	1310	testAddHistory	HTML command	setModuleSetting
+token_viewer/index.html	1398		HTML dispatch	call
+token_viewer/main.js	55	getSetting	QuickJS	getModuleSetting
+token_viewer/main.js	65	setSetting	QuickJS	setModuleSetting
+token_viewer/main.js	333	resolveModelName	QuickJS	getCurrentModelName
+token_viewer/main.js	422	onTokenUpdate	QuickJS	log
+token_viewer/main.js	429	onTokenUpdate	QuickJS	log
+token_viewer/main.js	432	onTokenUpdate	QuickJS	log
+token_viewer/main.js	444	(module)	QuickJS	log
+token_viewer/main.js	462	rebuildHistoryDates	QuickJS	log
+token_viewer/main.js	464	rebuildHistoryDates	QuickJS	log
+token_viewer/main.js	529	rebuildStatsFromHistory	QuickJS	log
+token_viewer/main.js	531	rebuildStatsFromHistory	QuickJS	log

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>对话回看</title>
+<link rel="stylesheet" href="../kit.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+    <p class="brand"><span class="brand-mark" aria-hidden="true"></span>对话回看</p>
+    <button class="icon-btn" id="theme" type="button"></button>
+</header>
+
+<main class="app">
+    <section class="hero">
+        <h1 class="hero-title" id="hero-title" data-enter>最近的对话</h1>
+        <p class="hero-lede" id="hero-lede" data-enter></p>
+        <div class="hero-actions" data-enter>
+            <button class="pill" type="button" data-open="chat">回到对话</button>
+            <button class="pill pill-ghost" type="button" data-open="planner">打开日程</button>
+        </div>
+    </section>
+
+    <section class="section" data-reveal aria-labelledby="thread-title">
+        <div class="section-head">
+            <h2 class="section-title" id="thread-title">消息<span class="section-count" id="thread-count"></span></h2>
+        </div>
+        <div class="thread" id="thread"></div>
+    </section>
+
+    <section class="section" data-reveal aria-labelledby="pet-title">
+        <div class="section-head">
+            <h2 class="section-title" id="pet-title">宠物</h2>
+        </div>
+        <div class="panel" id="pet"></div>
+    </section>
+
+    <p class="foot">本页只读取本机数据，不联网。</p>
+</main>
+
+<p class="status" id="status" role="status" aria-live="polite"></p>
+<script src="../kit.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

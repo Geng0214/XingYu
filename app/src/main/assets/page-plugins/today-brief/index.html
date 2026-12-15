@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>今日速览</title>
+<link rel="stylesheet" href="../kit.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+    <p class="brand"><span class="brand-mark" aria-hidden="true"></span>今日速览</p>
+    <button class="icon-btn" id="theme" type="button"></button>
+</header>
+
+<main class="app">
+    <section class="hero">
+        <h1 class="hero-title" id="hero-title" data-enter>今天</h1>
+        <p class="hero-lede" id="hero-lede" data-enter></p>
+        <div class="hero-actions" data-enter>
+            <button class="pill" type="button" data-open="chat">回到对话</button>
+            <button class="pill pill-ghost" type="button" data-open="planner">查看日程</button>
+        </div>
+    </section>
+
+    <section class="section" data-reveal aria-labelledby="stats-title">
+        <div class="section-head">
+            <h2 class="section-title" id="stats-title">今日概览</h2>
+        </div>
+        <div class="stats" id="stats"></div>
+    </section>
+
+    <section class="section" data-reveal aria-labelledby="planner-title">
+        <div class="section-head">
+            <h2 class="section-title" id="planner-title">今日安排<span class="section-count" id="planner-count"></span></h2>
+            <button class="section-link" type="button" data-open="planner">全部日程</button>
+        </div>
+        <div class="panel" id="planner"></div>
+    </section>
+
+    <section class="section" data-reveal aria-labelledby="roles-title">
+        <div class="section-head">
+            <h2 class="section-title" id="roles-title">角色动态<span class="section-count" id="roles-count"></span></h2>
+        </div>
+        <div class="panel" id="roles"></div>
+    </section>
+
+    <section class="section" data-reveal aria-labelledby="pet-title">
+        <div class="section-head">
+            <h2 class="section-title" id="pet-title">宠物</h2>
+        </div>
+        <div class="panel" id="pet"></div>
+    </section>
+
+    <p class="foot">本页只读取本机数据，不联网。</p>
+</main>
+
+<p class="status" id="status" role="status" aria-live="polite"></p>
+<script src="../kit.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

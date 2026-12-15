@@ -30,6 +30,6 @@ MuMu Android 15 运行原生 Compose 页面，检查 375dp 手机、800×375dp �
 
 最终 Release 0.39.0／code40 已在 MuMu 覆盖安装。原有“你好”角色与最近消息可见内容逐项一致，家园名称、居民、120 币及 7 精力保留，见 [升级核对](release-upgrade.json)与安装前后截图／UI 层级。该核对范围为可见状态，不是完整数据库内容比对或备份导入测试。当前 Release PID 的 AndroidRuntime 错误记录为空；设备历史日志中的两次 Map 图标异常发生于 19:19～19:20 的早期 Debug，图标族映射已在后续构建补齐，不属于最终包。
 
-[APK 包检查](apk-audit.json)、v2 签名、16KB zipalign 与三份原生 ELF PT_LOAD 对齐通过。交付文件 [local-companion-0.39.0.apk](../../output/local-companion-0.39.0.apk) 与最终构建一致，17,072,719 字节，SHA-256 为 `87E02A974086856FB0D3766CAB898261577F966234C019BED8FE95AC47AD1D5A`。
+[APK 包检查](apk-audit.json)、v2 签名、16KB zipalign 与三份原生 ELF PT_LOAD 对齐通过。交付文件 local-companion-0.39.0.apk（历史交付包未随仓库保留） 与最终构建一致，17,072,719 字节，SHA-256 为 `87E02A974086856FB0D3766CAB898261577F966234C019BED8FE95AC47AD1D5A`。
 
 结束时已恢复 MuMu 物理 900×1600／240dpi、字号 1.0、自动旋转及日间系统模式。真机触控、性能、TalkBack、系统“移除动画”及在线模型本轮未验收，所有并发行走路径未穷尽测试。历史源码包与 `delivery.json` 未重新生成。

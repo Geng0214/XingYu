@@ -24,14 +24,12 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ColorScheme
@@ -47,7 +45,6 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -136,24 +133,14 @@ internal fun Shapes.withCornerStyle(style: CompanionCornerStyle): Shapes = when 
     )
 }
 
-internal fun CompanionIconAppearance.navigationIcon(index: Int): ImageVector = when (this) {
-    CompanionIconAppearance.FILLED, CompanionIconAppearance.TONAL -> when (index) {
-        0 -> Icons.AutoMirrored.Filled.Chat
-        1 -> Icons.Filled.Person
-        2 -> Icons.Filled.Settings
-        3 -> Icons.Filled.Home
-        4 -> Icons.Filled.Extension
-        5 -> Icons.Filled.Event
-        else -> Icons.Filled.Person
-    }
-    CompanionIconAppearance.OUTLINED -> when (index) {
-        0 -> Icons.AutoMirrored.Outlined.Chat
-        1 -> Icons.Outlined.Person
-        2 -> Icons.Outlined.Settings
-        3 -> Icons.Outlined.Home
-        4 -> Icons.Outlined.Extension
-        5 -> Icons.Outlined.Event
-        else -> Icons.Outlined.Person
+internal fun CompanionIconAppearance.navigationIcon(destination: CompanionDockDestination): ImageVector {
+    val outline = this == CompanionIconAppearance.OUTLINED
+    return when (destination) {
+        CompanionDockDestination.CHAT -> if (outline) Icons.AutoMirrored.Outlined.Chat else Icons.AutoMirrored.Filled.Chat
+        CompanionDockDestination.MOMENTS -> if (outline) Icons.Outlined.AutoAwesome else Icons.Filled.AutoAwesome
+        CompanionDockDestination.HOME -> if (outline) Icons.Outlined.Home else Icons.Filled.Home
+        CompanionDockDestination.LIFE -> if (outline) Icons.Outlined.Event else Icons.Filled.Event
+        CompanionDockDestination.ME -> if (outline) Icons.Outlined.Person else Icons.Filled.Person
     }
 }
 
@@ -350,7 +337,7 @@ internal fun CompanionPalette.toThemeSpec() = CompanionThemeSpec(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CompanionThemeEditor(
-    selected: CompanionPalette,
+    selected: CompanionPalette?,
     selectedCustom: Boolean,
     customThemeName: String?,
     selectedFontScale: CompanionFontScale,
@@ -442,7 +429,7 @@ private fun ThemeEditorWideLayout(content: @Composable () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ThemePaletteChoices(
-    selected: CompanionPalette,
+    selected: CompanionPalette?,
     selectedCustom: Boolean,
     customThemeName: String?,
     onSelect: (CompanionPalette) -> Unit,

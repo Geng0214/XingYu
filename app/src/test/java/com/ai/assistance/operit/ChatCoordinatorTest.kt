@@ -23,12 +23,145 @@ class ChatCoordinatorTest {
             val s=RequestSnapshot(requestId,chatId,requestId,role.copy(),config.copy(),listOf(PromptTurn("user",text)))
             snapshots.add(s);states[requestId]=MessageState.QUEUED;return s
         }
+        override suspend fun prepareFollowUp(scope: RoleAccessScope, chatId: String, text: String, requestId: String, previous: ModelConfigData): RequestSnapshot {
+            if (config.id != previous.id || config.version != previous.version) throw ChatFailure("MODEL_CONFIG_CHANGED")
+            return prepare(scope, chatId, text, requestId)
+        }
         override suspend fun update(snapshot:RequestSnapshot,text:String,state:MessageState,error:String,first:Long,elapsed:Long) {
             val id=snapshot.assistantId
             if(states[id] in activeStates){states[id]=state;texts[id]=text;errors[id]=error}
         }
     }
     private val credentials=object:Credentials{override fun read(ref:String,endpoint:String)="synthetic-key"}
+
+    @Test fun queuedTextStartsOnceAfterItsOwnReplyCompletes() = runTest {
+        val store = Store()
+        val releaseFirstReply = CompletableDeferred<Unit>()
+        val service = object : AIService {
+            override fun sendMessage(request: RequestSnapshot, key: String) = flow {
+                if (request.turns.single().content == "first") releaseFirstReply.await()
+                emit("reply")
+            }
+        }
+        val coordinator = ChatCoordinator(store, service, credentials, backgroundScope)
+        val scope = store.role.scope()
+        assertTrue(coordinator.send(scope, "chat", "first"))
+        val anchor = requireNotNull(coordinator.running.value?.followUpAnchor)
+        assertFalse(coordinator.queueFollowUp(scope, "other", anchor, "wrong chat"))
+        assertTrue(coordinator.queueFollowUp(scope, "chat", anchor, "follow-up"))
+        assertFalse(coordinator.queueFollowUp(scope, "chat", anchor, "duplicate"))
+        assertEquals(1, store.snapshots.size)
+
+        releaseFirstReply.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("first", "follow-up"), store.snapshots.map { it.turns.single().content })
+        assertTrue(store.snapshots.all { it.scope == scope && it.chatId == "chat" })
+        assertTrue(coordinator.followUps.value.isEmpty())
+        assertEquals(MessageState.COMPLETE, store.states.getValue(anchor))
+    }
+
+    @Test fun withdrawnQueueCannotSendOrWithdrawItsReplacement() = runTest {
+        val store = Store()
+        val releaseFirstReply = CompletableDeferred<Unit>()
+        val service = object : AIService {
+            override fun sendMessage(request: RequestSnapshot, key: String) = flow {
+                releaseFirstReply.await()
+                emit("reply")
+            }
+        }
+        val coordinator = ChatCoordinator(store, service, credentials, backgroundScope)
+        val scope = store.role.scope()
+        assertTrue(coordinator.send(scope, "chat", "first"))
+        val anchor = requireNotNull(coordinator.running.value?.followUpAnchor)
+        assertTrue(coordinator.queueFollowUp(scope, "chat", anchor, "withdrawn"))
+        val removed = coordinator.followUps.value.getValue("chat")
+        assertTrue(coordinator.withdrawFollowUp(removed))
+        assertTrue(coordinator.queueFollowUp(scope, "chat", anchor, "still pending"))
+        assertFalse(coordinator.withdrawFollowUp(removed))
+
+        coordinator.cancel()
+        releaseFirstReply.complete(Unit)
+        runCurrent()
+        assertEquals(1, store.snapshots.size)
+        assertEquals(MessageState.CANCELLED, store.states.getValue(anchor))
+        val paused = coordinator.followUps.value.getValue("chat")
+        assertEquals("still pending", paused.text)
+        assertFalse(paused.waiting)
+    }
+
+    @Test fun modelServiceChangeKeepsQueuedTextUnsent() = runTest {
+        val store = Store()
+        val releaseFirstReply = CompletableDeferred<Unit>()
+        val service = object : AIService {
+            override fun sendMessage(request: RequestSnapshot, key: String) = flow {
+                releaseFirstReply.await()
+                emit("reply")
+            }
+        }
+        val coordinator = ChatCoordinator(store, service, credentials, backgroundScope)
+        val scope = store.role.scope()
+        assertTrue(coordinator.send(scope, "chat", "first"))
+        val anchor = requireNotNull(coordinator.running.value?.followUpAnchor)
+        assertTrue(coordinator.queueFollowUp(scope, "chat", anchor, "private text"))
+        store.config = store.config.copy(version = store.config.version + 1)
+
+        releaseFirstReply.complete(Unit)
+        runCurrent()
+        assertEquals(1, store.snapshots.size)
+        assertEquals(MessageState.COMPLETE, store.states.getValue(anchor))
+        assertFalse(coordinator.followUps.value.getValue("chat").waiting)
+    }
+
+    @Test fun failedReplyLeavesQueuedTextUnsent() = runTest {
+        val store = Store()
+        val finish = CompletableDeferred<Unit>()
+        val service = object : AIService {
+            override fun sendMessage(request: RequestSnapshot, key: String) = flow {
+                emit("partial reply")
+                finish.await()
+                throw ChatFailure("NETWORK")
+            }
+        }
+        val coordinator = ChatCoordinator(store, service, credentials, backgroundScope)
+        val scope = store.role.scope()
+        assertTrue(coordinator.send(scope, "chat", "first"))
+        val anchor = requireNotNull(coordinator.running.value?.followUpAnchor)
+        assertTrue(coordinator.queueFollowUp(scope, "chat", anchor, "follow-up"))
+
+        finish.complete(Unit)
+        runCurrent()
+        assertEquals(1, store.snapshots.size)
+        assertEquals(MessageState.FAILED, store.states.getValue(anchor))
+        assertEquals("partial reply", store.texts.getValue(anchor))
+        val unsent = coordinator.followUps.value.getValue("chat")
+        assertFalse(unsent.waiting)
+        assertEquals("follow-up", unsent.text)
+    }
+
+    @Test fun rapidRelockAndUnlockDiscardsPreviouslyQueuedText() = runTest {
+        val store = Store()
+        val finish = CompletableDeferred<Unit>()
+        var epoch = 1L
+        val service = object : AIService {
+            override fun sendMessage(request: RequestSnapshot, key: String) = flow {
+                finish.await()
+                emit("late reply")
+            }
+        }
+        val coordinator = ChatCoordinator(store, service, credentials, backgroundScope, accessVersion = { epoch })
+        val scope = store.role.scope()
+        assertTrue(coordinator.send(scope, "chat", "first"))
+        val anchor = requireNotNull(coordinator.running.value?.followUpAnchor)
+        assertTrue(coordinator.queueFollowUp(scope, "chat", anchor, "private text"))
+
+        epoch++
+        finish.complete(Unit)
+        runCurrent()
+        assertEquals(1, store.snapshots.size)
+        assertEquals(MessageState.CANCELLED, store.states.getValue(anchor))
+        assertTrue(coordinator.followUps.value.isEmpty())
+    }
+
     @Test fun twentyModeAndRelationshipChangesFreezeCurrentRequestAndApplyOnlyOnRetry()=runTest {
         repeat(20){n->
             val base=Store();val original=base.role

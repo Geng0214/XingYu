@@ -35,7 +35,6 @@ internal fun ColumnScope.SharedActivitiesPage(role:RoleEntity,chat:ChatEntity,st
     var video by rememberSaveable(chat.id){mutableStateOf(false)}
     var bilibili by rememberSaveable(chat.id){mutableStateOf(false)}
     var play by rememberSaveable(chat.id){mutableStateOf(false)}
-    var home by rememberSaveable(chat.id){mutableStateOf(false)}
     LaunchedEffect(initialActivityType,initialActivityId) {
         if(initialActivityType!=null) {
             val kind=CompanionActivityKind.entries.first {it.key==initialActivityType}
@@ -47,14 +46,9 @@ internal fun ColumnScope.SharedActivitiesPage(role:RoleEntity,chat:ChatEntity,st
                 CompanionActivityKind.VIDEO -> video=true
                 CompanionActivityKind.BILIBILI -> bilibili=true
                 CompanionActivityKind.PLAY -> play=true
-                CompanionActivityKind.HOME -> Unit
             }
             onInitialActivityConsumed()
         }
-    }
-    if(home) {
-        HomePage(role,state,vm,{home=false})
-        return
     }
     if(play) {
         PlayPage(role,chat,state,vm,draftSpace,onDraft={onDraft(it);onClose()},onClose={play=false;routeRecordId=null},initialActivityId=routeRecordId)
@@ -91,7 +85,6 @@ internal fun ColumnScope.SharedActivitiesPage(role:RoleEntity,chat:ChatEntity,st
             else if(activity!=null)IconButton(enabled=!state.working,onClick={confirmDelete=true}){Icon(Icons.Default.DeleteOutline,"删除本次活动")}
         })
         if(selectedId==null) {
-            ListItem(headlineContent={Text("共享家园")},supportingContent={Text("经营农场、采集钓鱼与居民互动")},leadingContent={Icon(Icons.Default.Yard,null)},trailingContent={Icon(Icons.Default.ChevronRight,null)},modifier=Modifier.clickable {home=true})
             ListItem(headlineContent={Text("约会与小游戏")},supportingContent={Text("一起续写剧情、下五子棋、翻牌配对")},leadingContent={Icon(Icons.Default.SportsEsports,null)},trailingContent={Icon(Icons.Default.ChevronRight,null)},modifier=Modifier.clickable {play=true})
             ListItem(headlineContent={Text("一起看 B 站")},supportingContent={Text("官方播放器、观看进度与感想")},leadingContent={Icon(Icons.Default.OndemandVideo,null)},trailingContent={Icon(Icons.Default.ChevronRight,null)},modifier=Modifier.clickable {bilibili=true})
             ListItem(headlineContent={Text("一起听歌")},supportingContent={Text("本机曲库、听歌进度与感想")},leadingContent={Icon(Icons.Default.Headphones,null)},trailingContent={Icon(Icons.Default.ChevronRight,null)},modifier=Modifier.clickable {music=true})

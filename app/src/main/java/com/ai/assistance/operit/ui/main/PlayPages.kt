@@ -134,14 +134,6 @@ import com.ai.assistance.operit.data.model.*
             LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 when(val game=session.state) {
                     is AdventurePlayState->item {key(row.id){Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                        Text("家园纪念物",style=MaterialTheme.typography.titleMedium)
-                        Text("本局获得后可领取到共享家园，每种仅一次；不会消耗本局纪念物。",style=MaterialTheme.typography.bodySmall)
-                        HomeAdventureReward.entries.forEach {reward->
-                            OutlinedButton(enabled=!state.working&&ui.reward==null&&reward.earned(game.game),
-                                onClick={vm.previewAdventureReward(ui.token,row,reward)}) {
-                                Text("${reward.item.title} · ${if(reward.earned(game.game))"查看领取"else"尚未获得"}")
-                            }
-                        }
                         AdventureBoard(game.game,enabled,storyDraft,{setStoryDraft(it)}) {move->
                         vm.playAction(ui.token,row,PlayAction.Adventure(move)){if(move is AdventureAction.Say||move==AdventureAction.Finish)setStoryDraft("")}
                     }}}}
@@ -236,16 +228,6 @@ import com.ai.assistance.operit.data.model.*
     if(deleting&&row!=null&&ui!=null)AlertDialog(onDismissRequest={deleting=false},title={Text("删除这次活动？")},
         text={Text("将停止本次邀请，并删除活动进度与 ${ui.view?.requestCount} 条调用记录。已带回聊天的消息保留。")},
         confirmButton={TextButton(enabled=!state.working,onClick={vm.deletePlay(ui.token,row);deleting=false}){Text("删除")}},dismissButton={TextButton(onClick={deleting=false}){Text("保留")}})
-    ui?.reward?.let {pending->
-        val preview=pending.preview
-        AlertDialog(onDismissRequest={vm.dismissAdventureReward(ui.token)},title={Text(if(preview.claimed)"本局纪念物已领取"else"领取到家园")},
-            text={Column(Modifier.heightIn(max=300.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text("来源：${preview.sourceTitle}\n纪念物：${preview.action.reward.item.title} × 1\n领取到：共享家园背包")
-                Text(if(preview.claimed)"领取记录已保留，即使物品已经赠送或丢弃，也不会再次发放。"else"领取不调用模型。你可以在家园背包中查看或赠送纪念物。")
-                pending.error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
-            }},confirmButton={if(!preview.claimed)TextButton(enabled=!state.working,onClick={vm.claimAdventureReward(ui.token,pending)}){Text(if(pending.error==null)"确认领取"else"重试同一操作")}},
-            dismissButton={TextButton(enabled=!state.working,onClick={vm.dismissAdventureReward(ui.token)}){Text("关闭")}})
-    }
     ui?.approval?.let {approval->
         val config=approval.snapshot.config
         AlertDialog(onDismissRequest={vm.dismissPlayApproval(ui.token)},title={Text("邀请角色行动一次")},
@@ -300,7 +282,6 @@ import com.ai.assistance.operit.data.model.*
         TextButton(enabled=!working,onClick={leave(onAdventure)}){Text("一起去像素冒险")}
         OutlinedTextField(title,{if(it.length<=80)title=it},label={Text("活动名称")},singleLine=true)
         if(kind=="date") {
-            Text("创建时保存双方在家园选择的穿搭，之后换装不改变本次剧情。",style=MaterialTheme.typography.bodySmall)
             OutlinedTextField(place,{if(it.length<=120)place=it},label={Text("地点")})
             OutlinedTextField(premise,{if(it.length<=2000)premise=it},label={Text("开场设定")},minLines=3,maxLines=6)
         } else Text(if(kind=="gomoku")"你先手，15 × 15 棋盘，五子或以上连线获胜。"else"共 8 对牌。配对后继续，未配对则翻回并换人。")

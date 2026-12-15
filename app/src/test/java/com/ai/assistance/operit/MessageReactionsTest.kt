@@ -25,7 +25,14 @@ class MessageReactionsTest {
 
     @Test fun toggleRejectsUnknownSideAndEmoji() {
         assertThrows(IllegalArgumentException::class.java){Reactions.toggle(emptyList(),"m1","c1","system","😊",now)}
-        assertThrows(IllegalArgumentException::class.java){Reactions.toggle(emptyList(),"m1","c1",Reactions.USER,"🐱",now)}
+        // 小猫已加入输入栏的共享表情列表。这里仍需覆盖不受支持的单个表情和组合输入。
+        assertFalse("🦖" in StickerAssets.EMOJI)
+        assertThrows(IllegalArgumentException::class.java){Reactions.toggle(emptyList(),"m1","c1",Reactions.USER,"🦖",now)}
+        assertThrows(IllegalArgumentException::class.java){Reactions.toggle(emptyList(),"m1","c1",Reactions.USER,"🐱🐱",now)}
+    }
+
+    @Test fun catInComposerCanBeUsedAsAReaction() {
+        assertEquals("🐱", Reactions.toggle(emptyList(),"m1","c1",Reactions.USER,"🐱",now).single().emoji)
     }
 
     @Test fun roleReactionIsStablePerMessage() {

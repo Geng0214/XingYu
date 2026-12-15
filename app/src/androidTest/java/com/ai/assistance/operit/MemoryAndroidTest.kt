@@ -26,7 +26,15 @@ class MemoryAndroidTest {
             db.dao().saveConfig(ModelConfigData("cfg","test","OpenAI 兼容","https://example.invalid/v1/chat/completions","test",60,"ref"))
             val a=roles.saveRole(null,"same","A persona","","cfg");val b=roles.saveRole(null,"same","B persona","","cfg")
             val ca=roles.createChat(a.scope(),"cfg");val cb=roles.createChat(b.scope(),"cfg")
-            for(role in listOf(a,b))repeat(10){index->memories.save(role.scope(),null,null,if(index==9)"fictional_story"else"preference","memory $index","${role.id}-MEMORY-$index",true,60-index)}
+            for(role in listOf(a,b))repeat(10){index->
+                val kind=if(index==9)"fictional_story"else"preference"
+                val title="memory $index"
+                val content="${role.id}-MEMORY-$index"
+                // The repeated markers are intentional; seed them using the same confirmation as an editor.
+                val conflicts=Memories.conflicts(role.scope(),db.memories().read(role.id,role.spaceId),kind,title,content)
+                memories.save(role.scope(),null,null,kind,title,content,true,60-index,conflictPolicy="keep",
+                    expectedConflictIds=conflicts.map {it.id}.toSet())
+            }
             repeat(50){round->
                 val role=if(round%2==0)a else b;val chat=if(round%2==0)ca else cb;val foreign=if(round%2==0)b else a
                 val request=requests.prepare(role.scope(),chat.id,"hello",UUID.randomUUID().toString())

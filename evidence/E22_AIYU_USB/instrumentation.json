@@ -1,0 +1,148 @@
+{
+  "date": "2026-12-13",
+  "device": "TB371FC",
+  "api": 34,
+  "abi": "arm64-v8a",
+  "application": "cn.localfirst.companion.usbcheck",
+  "runner": "androidx.test.runner.AndroidJUnitRunner",
+  "appSha256": "a296fc251bce133f41b4b8a5e554f66de7aa6576c019c72c763613923303242a",
+  "androidTestSha256": "58f67240b4052d9e3362be31b9611bb9aa7a9bf6f6499f29f1ed7324dcc07968",
+  "seconds": 19.696,
+  "total": 41,
+  "passed": 41,
+  "failed": 0,
+  "skipped": 0,
+  "classes": [
+    {
+      "name": "com.ai.assistance.operit.DeviceSpeechPipeAndroidTest",
+      "passed": [
+        "earlyFinalStopsTheWriterAndCannotBePublished",
+        "recognitionRequiresACompleteRead"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.AiyuStickerImportAndroidTest",
+      "passed": [
+        "previewOpensOnlyUnambiguousPickedDocumentsAndCommitsOnlyCheckedPixels",
+        "transactionRechecksCapacityOwnershipAndRevocationWithoutPartialWrites"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.PrivateChatSummaryAndroidTest",
+      "passed": [
+        "modelChangeRejectsInFlightCommitAndDoesNotAuthorizeTheNextModel",
+        "deletionModeChangeAndApprovalAreScopedToOnePrivateThread",
+        "forcedFailurePreservesReplyAndStagingThenManualCommitAdvancesOnce"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.DesktopPetArtworkAndroidTest",
+      "passed": [
+        "nonImageCannotBecomeAPreview",
+        "transparentPngRetainsItsSilhouetteAndFitsThePreviewBudget",
+        "oversizedFileIsRejectedBeforeDecoding"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.ChatStatisticsAndroidTest",
+      "passed": [
+        "observesLocalDaysAndDeletionWithoutCountingTheOpeningOrSplitBubbles",
+        "rejectsCrossSpaceAndCrossChatQueriesAndLockedAccess"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.StickerAndroidTest",
+      "passed": [
+        "staticStickerIsEncryptedScopedFavoritedAndMessageSurvivesLibraryDelete"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.SpeechAndroidTest",
+      "passed": [
+        "speechConfigsRemainEncryptedAndAudioIsNotPersisted"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.AiyuImportAndroidTest",
+      "passed": [
+        "rejectedMemoryLeavesNoPartialChatOrBatch",
+        "sameNameAndSameTimestampRemainIsolated"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.ProactiveContactAndroidTest",
+      "passed": [
+        "modelChangeInvalidatesPendingRequestAndCannotReplaceANewSchedule",
+        "localConsentIsBoundToRoleChatAndConfirmedModelVersion",
+        "textOnlyContactPersistsExactlyOneValidatedSchedule",
+        "oneReservationBlocksOtherSurfaceAndCrossingMidnightReleasesIt"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.BackupAndroidTest",
+      "passed": [
+        "sqlFailureAndTwentyCancellationsLeaveOriginalRowsAndCredentialFilesIntact",
+        "missingCredentialsDoNotReuseLocalKeyAndDamagedImagesDoNotImport",
+        "encryptedRoundTripAppendsPreservesExistingKeysLockAndImages"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.ProactiveAndroidTest",
+      "passed": [
+        "settingsAreScopedCopiedEmptyDeletedAndEncrypted"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.UsbArchiveSmokeTest",
+      "passed": [
+        "importAndReopenEncryptedConversation"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.RoleMomentInteractionsAndroidTest",
+      "passed": [
+        "publishedReplyKeepsItsParentButStaleDraftCannotBeSentOrCommitted",
+        "migrationKeepsUserLikeAndCommentAndSharingIsExplicit"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.api.client.LocalClientStorageAndroidTest",
+      "passed": [
+        "authorizationPrecedesCredentialAccessAndOnlySyncAddsAPair",
+        "crossRoleStalePreviewAndRebindingCannotWriteToTheThread",
+        "memoryDeletionAfterPreviewPreventsDisclosure",
+        "revocationDuringGenerationLeavesNoPartialRow"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.ChatComposerAndroidTest",
+      "passed": [
+        "eraseRemovesTheSelectedTextOrOneCompleteCharacter",
+        "emojiReplacesSelectionAndLeavesCursorBeforeTheSuffix",
+        "composerAndSettingsIconsResolveForEveryAppearance",
+        "emojiLimitCountsTheReplacedTextWithoutSplittingSurrogates",
+        "builtInStickersProduceValidIndependentChatSnapshots"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.HeartTextImageAndroidTest",
+      "passed": [
+        "textAndInkChangeThePictureAndPaleInkGetsADarkBackground",
+        "confirmedPictureIsAnOrdinaryValidatedJpeg",
+        "countsGraphemesAndRejectsEmptyMultilineAndInvalidColors"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.ChatLibraryAndroidTest",
+      "passed": [
+        "privatePortraitLibraryIsolationAndPersistence"
+      ]
+    },
+    {
+      "name": "com.ai.assistance.operit.ImageGenerationAndroidTest",
+      "passed": [
+        "generatedImageIsNormalizedEncryptedScopedRecoveredAndCascadeDeleted"
+      ]
+    }
+  ]
+}

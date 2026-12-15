@@ -40,6 +40,6 @@ Android 15 / API35，MuMu ARM64 转译与 OpenGL ES 3.2 Compatibility。截图�
 
 ## 交付与限制
 
-交付 [APK](../../output/local-companion-0.39.0.apk)：星语 0.39.0 / code40，89,987,965 字节，SHA-256 `D553FEE0B827C93F2A27F7660FE2275134BBD1CCCFDC7CF148EF5DBE5CB03011`。最终 Release 已通过单应用入口覆盖安装 MuMu，包名、签名及共享存档身份一致。体积增加主要来自内嵌 Godot 引擎。
+交付 APK（历史交付包未随仓库保留）：星语 0.39.0 / code40，89,987,965 字节，SHA-256 `D553FEE0B827C93F2A27F7660FE2275134BBD1CCCFDC7CF148EF5DBE5CB03011`。最终 Release 已通过单应用入口覆盖安装 MuMu，包名、签名及共享存档身份一致。体积增加主要来自内嵌 Godot 引擎。
 
 本轮没有 Android 仪器测试，E11 的 11 项 SQLCipher 用例仅为历史证据。未验收真机、TalkBack、暗色主题、预测返回、性能／电量、通知发送、隐私锁认证或在线模型；未执行付费服务。运行中改 density 后整个应用导航类别需冷启动重新核对，因此尺寸矩阵使用冷启动，不宣称任意 density 热切换通过。历史源码包与 delivery.json 未重新生成。

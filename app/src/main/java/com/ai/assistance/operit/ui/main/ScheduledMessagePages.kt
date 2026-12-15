@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -81,7 +80,7 @@ private fun scheduledStateText(item:ScheduledMessage)=when(item.state){
                     FilterChip(mode==ScheduledMessages.MODE_GENERATE,{mode=ScheduledMessages.MODE_GENERATE},label={Text("让角色生成")})
                 }
                 if(mode==ScheduledMessages.MODE_GENERATE) {
-                    if(state.configs.isEmpty())Text("还没有模型连接，无法使用生成模式。",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                    if(state.configs.isEmpty())Text("还没有模型服务，无法使用生成模式。",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                     else FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         state.configs.forEach {config->FilterChip(configId==config.id,{configId=config.id},label={Text(config.name)})}
                     }

@@ -17,10 +17,13 @@ import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.api.chat.RequestContext
 import com.ai.assistance.operit.data.model.RoleEntity
 import com.ai.assistance.operit.data.model.UserPersona
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ai.assistance.operit.data.model.ProfileText
 
 @Composable internal fun PersonaEditorDialog(role:RoleEntity,state:CompanionState,vm:CompanionViewModel,onDismiss:()->Unit) {
     // Keep the opened version: a concurrent role edit must not silently replace this draft.
     val original=remember(role.scope()){role}
+    val profile by remember(vm) { vm.personalProfile() }.collectAsStateWithLifecycle(initialValue = null)
     var name by remember {mutableStateOf(original.userName)}
     var description by remember {mutableStateOf(original.userPersona)}
     var enabled by remember {mutableStateOf(original.personaEnabled)}
@@ -30,14 +33,15 @@ import com.ai.assistance.operit.data.model.UserPersona
     val valid=name.length<=UserPersona.NAME_LIMIT&&name.none(Char::isISOControl)&&description.length<=UserPersona.DESCRIPTION_LIMIT&&(!enabled||name.isNotBlank())
     val leave={if(!state.working){if(changed)discard=true else onDismiss()}}
     Dialog(onDismissRequest=leave,properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(Modifier.fillMaxSize()) {
+        // 独立窗口的页面必须不透明，否则会透出主界面的背景图。
+        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
             Column(Modifier.statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
                     IconButton(onClick=leave,enabled=!state.working){Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回")}
                     Column(Modifier.weight(1f)){Text("用户面具",style=MaterialTheme.typography.titleLarge);Text("${role.name} 所认识的你",style=MaterialTheme.typography.bodySmall)}
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
-                    Text("给这个角色一个专属的称呼和用户设定。其他角色不会自动看到。",style=MaterialTheme.typography.bodyLarge)
+                    Text("启用后，这个角色只读取专属面具。关闭后使用「我的」中保存的昵称和简介。",style=MaterialTheme.typography.bodyLarge)
                     OutlinedTextField(name,{if(it.length<=UserPersona.NAME_LIMIT)name=it},Modifier.fillMaxWidth(),label={Text("希望 TA 怎样称呼你")},singleLine=true,enabled=!state.working,
                         supportingText={Text("${name.length}/${UserPersona.NAME_LIMIT}")})
                     OutlinedTextField(description,{if(it.length<=UserPersona.DESCRIPTION_LIMIT)description=it},Modifier.fillMaxWidth(),label={Text("关于你的设定（可选）")},minLines=5,maxLines=12,enabled=!state.working,
@@ -54,7 +58,10 @@ import com.ai.assistance.operit.data.model.UserPersona
                         Text("当前草稿的系统提示词",style=MaterialTheme.typography.titleSmall)
                         Text(if(role.isRaw())"当前原味模式没有应用系统提示词，保存面具也不会注入请求。切回角色模式后才能在完整预览中看到它。"else"预览使用实际聊天的基础提示词构建器，保存后才生效。这里不包含世界书、会话历史、工具目录和待发送正文；完整设定注入可在世界书中选择会话预览。",style=MaterialTheme.typography.bodySmall)
                         Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=MaterialTheme.shapes.medium) {
-                            SelectionContainer {Text(RequestContext.systemPrompt(original.copy(userName=name.trim(),userPersona=description,personaEnabled=enabled)),Modifier.padding(16.dp))}
+                            val draft = original.copy(userName=name.trim(), userPersona=description, personaEnabled=enabled)
+                            val shared = profile
+                            val effective = if (shared == null) draft else ProfileText(shared.name, shared.bio).forChat(draft)
+                            SelectionContainer { Text(RequestContext.systemPrompt(effective), Modifier.padding(16.dp)) }
                         }
                     }
                     Text("角色复制及公开 JSON 模板不包含用户面具；个人加密备份会包含这份设定。",style=MaterialTheme.typography.bodySmall)

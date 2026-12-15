@@ -32,7 +32,7 @@ class CredentialVault(context: Context) : Credentials {
         }.generateKey()
     }
     private fun file(ref: String): File {
-        require(ref == "database" || ref == "privacy-lock" || Regex("[a-f0-9-]{36}").matches(ref))
+        require(ref == "database" || ref == "privacy-lock" || ref == "daily-backup" || Regex("[a-f0-9-]{36}").matches(ref))
         return File(directory, "$ref.enc")
     }
     private fun seal(ref: String, bytes: ByteArray, binding: String) {
@@ -76,6 +76,32 @@ class CredentialVault(context: Context) : Credentials {
         finally {bytes.fill(0)}
     }
     @Synchronized fun setPrivacyLock(enabled:Boolean)=seal("privacy-lock",byteArrayOf(if(enabled)1 else 0),"privacy-lock:v1")
+    @Synchronized internal fun dailyEnabled(): Boolean {
+        val target = file("daily-backup")
+        return target.isFile || File(target.path + ".bak").isFile
+    }
+
+    @Synchronized internal fun enableDaily(password: CharArray) {
+        require(password.size in 12..128)
+        val data = java.nio.ByteBuffer.allocate(password.size * 2)
+        try {
+            data.asCharBuffer().put(password)
+            seal("daily-backup", data.array(), "daily-backup:v1")
+        } finally { data.array().fill(0) }
+    }
+
+    @Synchronized internal fun dailyPassword(): CharArray {
+        val bytes = unseal("daily-backup","daily-backup:v1")
+        try {
+            require(bytes.size in 24..256 && bytes.size % 2 == 0)
+            return CharArray(bytes.size / 2).also { java.nio.ByteBuffer.wrap(bytes).asCharBuffer().get(it) }
+        } finally { bytes.fill(0) }
+    }
+
+    @Synchronized internal fun disableDaily() {
+        AtomicFile(file("daily-backup")).delete()
+        check(!dailyEnabled())
+    }
     @Synchronized fun removeCredential(ref:String) {
         require(Regex("[a-f0-9-]{36}").matches(ref))
         AtomicFile(file(ref)).delete()

@@ -19,15 +19,12 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
@@ -45,57 +42,54 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.data.db.ToolPkgAddress
-import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.*
 import java.text.DateFormat
 import java.util.Date
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable internal fun RolePage(state: CompanionState,vm: CompanionViewModel,onPortraitPick:(com.ai.assistance.operit.data.model.RoleAccessScope,String)->Unit,initialHomeRoleId:String?=null,initialHomeCommandId:String?=null,onInitialHomeConsumed:()->Unit={},onBack:(()->Unit)?=null,initialEditRoleId:String?=null) {
-    var homeRoleId by rememberSaveable {mutableStateOf<String?>(null)}
-    var homeCommandId by rememberSaveable {mutableStateOf<String?>(null)}
-    LaunchedEffect(initialHomeRoleId,initialHomeCommandId) {
-        if(initialHomeRoleId!=null) {
-            homeRoleId=initialHomeRoleId
-            homeCommandId=initialHomeCommandId
-            onInitialHomeConsumed()
-        }
+@Composable
+internal fun ColumnScope.PartnersPage(
+    onBack: () -> Unit,
+    state: CompanionState, vm: CompanionViewModel,
+    onPortraitPick: (RoleAccessScope, String) -> Unit,
+    roleId: String?, editing: Boolean, onEdit: (String?) -> Unit,
+    onCloseEditor: () -> Unit
+) {
+    var statistics by remember { mutableStateOf<ConversationCard?>(null) }
+    var contactScope by remember { mutableStateOf<RoleAccessScope?>(null) }
+    state.roles.firstOrNull { it.scope() == contactScope }?.let { partner ->
+        ProactiveDialog(partner, state, vm) { contactScope = null }
     }
-    val homeRole=state.roles.firstOrNull {it.id==homeRoleId}
-    BackHandler(homeRoleId!=null&&onBack!=null) {homeRoleId=null;homeCommandId=null}
-    if(homeRole!=null) {
-        Column(Modifier.fillMaxSize()) {HomePage(homeRole,state,vm,{homeRoleId=null;homeCommandId=null},homeCommandId)}
-        return
+    statistics?.let { card ->
+        val partner = state.roles.firstOrNull { it.id == card.roleId && it.spaceId == card.spaceId }
+        if (partner != null) ChatStatisticsPage(partner, card.chatId, vm) { statistics = null }
     }
-    var editing by rememberSaveable { mutableStateOf(initialEditRoleId!=null) }
-    var roleId by rememberSaveable { mutableStateOf(initialEditRoleId) }
     var search by rememberSaveable { mutableStateOf("") }
     var menuRoleId by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<RoleDeleteRequest?>(null) }
     val roles=state.roles.filter {search.isBlank()||it.name.contains(search,true)||it.prompt.contains(search,true)}
     val files=LocalFileActions.current
-    BackHandler(onBack!=null&&homeRoleId==null) {onBack?.invoke()}
-    BackHandler(editing){editing=false}
+    BackHandler(editing){onCloseEditor()}
     Column(Modifier.fillMaxSize()) {
         if(editing) {
-            EditorHeader(if(roleId==null)"新增角色"else"编辑角色"){editing=false}
-            RoleEditorPage(state,vm,roleId,onPortraitPick){editing=false}
+            EditorHeader(if(roleId==null)"新增角色"else"编辑角色"){onCloseEditor()}
+            RoleEditorPage(state,vm,roleId,onPortraitPick){onCloseEditor()}
         } else {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 // Give large text its own heading row; keeping all actions beside it leaves a single orphaned character on phones.
-                val separateActions=maxWidth<480.dp&&LocalDensity.current.fontScale>=1.3f
+                val separateActions=maxWidth < 420.dp || LocalDensity.current.fontScale >= 1.3f
                 Column {
                     Row(Modifier.fillMaxWidth().padding(start=24.dp,end=12.dp,top=16.dp,bottom=16.dp),verticalAlignment=Alignment.CenterVertically) {
-                        if(onBack!=null)IconButton(onClick=onBack){Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回上一页")}
-                        Text("角色管理",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                        TextButton(onClick = onBack) { Text("返回") }
+                        Text("伙伴管理",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                         if(!separateActions) {
                             IconButton(enabled=!state.working,onClick=files.importRole){Icon(Icons.Default.FileDownload,"导入角色模板或角色卡")}
-                            TextButton(enabled=!state.working,onClick={roleId=null;editing=true},modifier=Modifier.heightIn(min=48.dp)){Text("新增角色")}
+                            TextButton(enabled=!state.working,onClick={onEdit(null)},modifier=Modifier.heightIn(min=48.dp)){Text("新增角色")}
                         }
                     }
                     if(separateActions)Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled=!state.working,onClick=files.importRole){Text("导入角色模板或角色卡")}
-                        OutlinedButton(enabled=!state.working,onClick={roleId=null;editing=true}){Text("新增角色")}
+                        OutlinedButton(enabled=!state.working,onClick={onEdit(null)}){Text("新增角色")}
                     }
                 }
             }
@@ -106,13 +100,13 @@ import java.util.Date
                 if(roles.isEmpty())item {
                     Column(Modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                         Text(if(search.isBlank())"为对话添一个熟悉的声音。"else"没有找到匹配的角色",style=MaterialTheme.typography.titleMedium)
-                        if(search.isBlank())Button(enabled=!state.working,onClick={roleId=null;editing=true}){Text("创建第一个角色")}
+                        if(search.isBlank())Button(enabled=!state.working,onClick={onEdit(null)}){Text("创建第一个角色")}
                         else TextButton(onClick={search=""}){Text("清空搜索")}
                     }
                 }
                 items(roles,key={it.id}) { role->
                     Surface(color=MaterialTheme.colorScheme.surface,modifier=Modifier.fillMaxWidth().combinedClickable(
-                        enabled=!state.working,onClick={roleId=role.id;editing=true},onLongClick={menuRoleId=role.id},onLongClickLabel="角色操作"
+                        enabled=!state.working,onClick={onEdit(role.id)},onLongClick={menuRoleId=role.id},onLongClickLabel="角色操作"
                     )) {
                         Row(Modifier.padding(horizontal=20.dp,vertical=16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
                             PortraitAvatar(role.name,role.scope(),vm,54.dp)
@@ -120,12 +114,17 @@ import java.util.Date
                                 Text(role.name,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Text(role.prompt.replace('\n',' '),style=MaterialTheme.typography.bodyMedium,maxLines=1,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            TextButton(enabled=!state.working,onClick={roleId=role.id;editing=true},modifier=Modifier.heightIn(min=48.dp).semantics {contentDescription="编辑 ${role.name}"}){Text("编辑")}
+                            TextButton(enabled=!state.working,onClick={onEdit(role.id)},modifier=Modifier.heightIn(min=48.dp).semantics {contentDescription="编辑 ${role.name}"}){Text("编辑")}
                             Box {
                                 IconButton(enabled=!state.working,onClick={menuRoleId=role.id}){Icon(Icons.Default.MoreVert,"${role.name}的角色操作")}
                                 DropdownMenu(expanded=menuRoleId==role.id,onDismissRequest={menuRoleId=null}) {
-                                    DropdownMenuItem(text={Text("打开家园")},leadingIcon={Icon(Icons.Default.Home,null)},enabled=!state.working,
-                                        onClick={menuRoleId=null;vm.selectRole(role.scope());homeRoleId=role.id})
+                                    val chat = state.inbox.firstOrNull { it.roleId == role.id && it.spaceId == role.spaceId }
+                                    DropdownMenuItem(text = { Text("主动消息") }, enabled = !state.working,
+                                        onClick = { menuRoleId = null; contactScope = role.scope() })
+                                    if (chat != null) DropdownMenuItem(text={Text("聊天统计")},onClick={
+                                        menuRoleId=null
+                                        statistics=chat
+                                    })
                                     DropdownMenuItem(text={Text("删除角色",color=MaterialTheme.colorScheme.error)},
                                         leadingIcon={Icon(Icons.Default.PersonRemove,null,tint=MaterialTheme.colorScheme.error)},enabled=!state.working,
                                         onClick={menuRoleId=null;vm.roleChatCount(role.scope()){count->deleting=RoleDeleteRequest(role,count)}})
@@ -135,7 +134,7 @@ import java.util.Date
                     }
                     HorizontalDivider(Modifier.padding(start=88.dp),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.4f))
                 }
-                item { Text("点“编辑”修改角色资料；右侧菜单或长按角色可打开家园或删除角色。每位角色保留一个专属私聊。",Modifier.padding(24.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text("点编辑管理关系、记忆和主动消息。长按伙伴可查看已有私聊的统计。",Modifier.padding(24.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
     }
@@ -144,146 +143,62 @@ import java.util.Date
     }) }
 }
 
-@Composable internal fun SettingsPage(
-    state:CompanionState,
-    vm:CompanionViewModel,
-    requestConnections:Boolean=false,
-    onConnectionsOpened:()->Unit={},
-    activeThemePluginId:String?,
-    dock:CompanionDockConfig,
-    onSaveDock:(CompanionDockConfig)->Unit,
-    onOpenTheme:()->Unit,
-    onApplyTheme:(BuiltinThemePlugin)->Unit
-) {
-    var backup by remember {mutableStateOf(false)}
-    var connections by remember { mutableStateOf(false) }
-    var extensions by remember {mutableStateOf(false)}
-    var permissionCenter by remember {mutableStateOf(false)}
-    var info by remember { mutableStateOf<String?>(null) }
-    var privacy by remember {mutableStateOf(false)}
-    var imageGeneration by remember {mutableStateOf(false)}
-    var proactive by remember {mutableStateOf(false)}
-    var speech by remember {mutableStateOf(false)}
-    var pluginLibrary by rememberSaveable {mutableStateOf(false)}
-    var dockEditor by rememberSaveable {mutableStateOf(false)}
-    LaunchedEffect(requestConnections){if(requestConnections){backup=false;extensions=false;permissionCenter=false;privacy=false;imageGeneration=false;speech=false;pluginLibrary=false;connections=true;onConnectionsOpened()}}
-    if(backup){BackupPage(state,vm){backup=false};return}
-    if(privacy){PrivacySettingsPage(vm){privacy=false};return}
-    if(permissionCenter){
-        PermissionCenterPage(
-            state,vm,
-            onBack={permissionCenter=false},
-            onManageConnections={permissionCenter=false;connections=true},
-            onManageImageGeneration={permissionCenter=false;imageGeneration=true},
-            onManageSpeech={permissionCenter=false;speech=true},
-            onManageExtensions={permissionCenter=false;extensions=true}
-        )
-        return
-    }
-    if(extensions){ExtensionPage(state,vm){extensions=false};return}
-    if(imageGeneration&&!connections){ImageGenerationSettingsPage(state,vm){imageGeneration=false};return}
-    if(speech&&!connections){SpeechServiceSettingsPage(state,vm){speech=false};return}
-    BackHandler(pluginLibrary){pluginLibrary=false}
-    if(pluginLibrary) {
-        Column(Modifier.fillMaxSize()) {
-            EditorHeader("插件与主题"){pluginLibrary=false}
-            PluginLibraryPage(state,vm,activeThemePluginId,onOpenTheme,onApplyTheme,showPageHeader=false)
-        }
-        return
-    }
-    BackHandler(connections&&!imageGeneration&&!speech){connections=false}
-    Column(Modifier.fillMaxSize()) {
-        if(connections) {
-            Box(Modifier.fillMaxSize()) {
-                // Keep the editor composed under media settings, otherwise returning discards its unsaved model and Key.
-                Column(Modifier.fillMaxSize()) {
-                    EditorHeader("模型连接"){connections=false}
-                    ConnectionSettingsPage(state,vm,active=!imageGeneration&&!speech,onImages={imageGeneration=true},onSpeech={speech=true})
-                }
-                if(imageGeneration)Surface(Modifier.fillMaxSize()){ImageGenerationSettingsPage(state,vm){imageGeneration=false}}
-                if(speech)Surface(Modifier.fillMaxSize()){SpeechServiceSettingsPage(state,vm){speech=false}}
-            }
-        } else {
-            Text("设置",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,modifier=Modifier.padding(start=24.dp,top=24.dp,bottom=24.dp))
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(20.dp)) {
-                Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface) {
-                    Row(Modifier.fillMaxWidth().padding(20.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-                        Image(painterResource(R.drawable.ic_xingyu_art),contentDescription=null,modifier=Modifier.size(60.dp).clip(RoundedCornerShape(16.dp)))
-                        Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                            Text("星语",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
-                            Text("和更懂你的 AI 聊天",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+@Composable internal fun MyPage(state: CompanionState, vm: CompanionViewModel) {
+    var choosingPersona by remember { mutableStateOf(false) }
+    var personaScope by remember { mutableStateOf<RoleAccessScope?>(null) }
+    if (choosingPersona) AlertDialog(
+        onDismissRequest = { choosingPersona = false },
+        title = { Text("选择伙伴的用户面具") },
+        text = {
+            LazyColumn {
+                if (state.roles.isEmpty()) item { Text("请先在「聊天 → ＋ → 伙伴管理」中添加角色。") }
+                items(state.roles, key = { it.id }) { role ->
+                    TextButton(onClick = { choosingPersona = false; personaScope = role.scope() }) {
+                        Text("${role.name} · ${role.id.take(8)}")
                     }
                 }
-                Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface) { Column {
-                    SettingsRow(Icons.Default.Hub,"模型连接",if(state.configs.isEmpty())"添加你的模型服务"else"${state.configs.size} 个已保存连接"){connections=true}
-                    HorizontalDivider(Modifier.padding(start=60.dp))
-                    SettingsRow(Icons.Default.AutoAwesome,"生图服务",if(state.imageGenerationConfigs.isEmpty())"配置独立生图地址与模型"else"${state.imageGenerationConfigs.size} 个已保存服务"){imageGeneration=true}
-                    HorizontalDivider(Modifier.padding(start=60.dp))
-                    SettingsRow(Icons.Default.Mic,"语音服务",if(state.speechServiceConfigs.isEmpty())"配置录音识别与回复朗读"else"${state.speechServiceConfigs.size} 个已保存服务"){speech=true}
-                    HorizontalDivider(Modifier.padding(start=60.dp))
-                    SettingsRow(Icons.Default.Extension,"插件与主题","管理应用主题和工具扩展"){pluginLibrary=true}
-                    HorizontalDivider(Modifier.padding(start=60.dp))
-                    // Use the mapped Home vector because themed settings icons require an explicit filled/outlined mapping at runtime.
-                    SettingsRow(Icons.Default.Home,"导航栏","调整聊天、家园、日程和设置的顺序及显示"){dockEditor=true}
-                    HorizontalDivider(Modifier.padding(start=60.dp))
-                    SettingsRow(Icons.Default.Security,"权限中心","查看并撤销角色工具授权，检查最近操作"){permissionCenter=true}
-                    HorizontalDivider(Modifier.padding(start=60.dp))
-                    SettingsRow(Icons.Default.NotificationsActive,"主动消息",if(state.proactiveMaster)"总开关已开启 · 每日最多 ${state.proactiveDailyLimit} 条" else "总开关已关闭"){proactive=true}
-                    HorizontalDivider(Modifier.padding(start=60.dp))
-                    SettingsRow(Icons.Default.Palette,"聊天外观与回复","背景、气泡颜色和短消息"){info="外观"}
-                } }
-                Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface) { Column {
-                    SettingsRow(Icons.Default.Lock,"隐私与数据","隐私锁与本机数据保护"){privacy=true}
-                    HorizontalDivider(Modifier.padding(start=60.dp))
-                    SettingsRow(Icons.Default.EnhancedEncryption,"加密备份","口令保护、跨设备追加恢复"){backup=true}
-                    HorizontalDivider(Modifier.padding(start=60.dp))
-                    SettingsRow(Icons.Default.School,"新手引导与帮助","首次聊天、错误处理与脱敏诊断"){vm.openGuide()}
-                    HorizontalDivider(Modifier.padding(start=60.dp))
-                    SettingsRow(Icons.Default.Info,"关于星语","版本 ${com.ai.assistance.operit.BuildConfig.VERSION_NAME}"){info="关于"}
-                } }
+            }
+        },
+        confirmButton = { TextButton(onClick = { choosingPersona = false }) { Text("取消") } }
+    )
+    state.roles.firstOrNull { it.scope() == personaScope }?.let { role ->
+        PersonaEditorDialog(role, state, vm) { personaScope = null }
+    }
+    var backup by remember { mutableStateOf(false) }
+    var privacy by remember { mutableStateOf(false) }
+    var posts by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    when {
+        posts -> MyMoments(state, vm) { posts = false }
+        backup -> BackupPage(state, vm) { backup = false }
+        privacy -> PrivacySettingsPage(vm) { privacy = false }
+        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 760.dp).fillMaxSize().verticalScroll(scroll).padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                Text("我的", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 4.dp))
+                ProfileHeader(state, vm)
+                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
+                    Column {
+                        SettingsRow(Icons.Default.AutoAwesome, "我的动态", "查看和发布自己的动态") { posts = true }
+                        HorizontalDivider(Modifier.padding(start = 60.dp))
+                        SettingsRow(Icons.Default.Person, "用户面具", "分别设置与每位伙伴相处时的名字和资料") { choosingPersona = true }
+                        HorizontalDivider(Modifier.padding(start = 60.dp))
+                        SettingsRow(Icons.Default.Lock, "隐私与数据", "隐私锁与本机数据保护") { privacy = true }
+                        HorizontalDivider(Modifier.padding(start = 60.dp))
+                        SettingsRow(Icons.Default.EnhancedEncryption, "加密备份", "口令保护、跨设备追加恢复") { backup = true }
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
             }
         }
     }
-    info?.let { topic->AlertDialog(onDismissRequest={info=null},title={Text(when(topic){"外观"->"聊天外观与回复";"隐私"->"隐私与数据";else->"关于星语"})},text={Text(when(topic) {
-        "外观"->"打开一段聊天，点右上角 ··· 或输入框旁的调色盘，可以选择本机背景图片和气泡颜色。\n\n每个角色可选择连续短消息或整段回复，修改从下一次回复生效。"
-        else->"星语 ${com.ai.assistance.operit.BuildConfig.VERSION_NAME}\n基于 Operit 修改，采用 LGPL-3.0-only。\n\n源码与构建说明随安装包提供。完整开源声明可在“模型连接”页面底部查看。"
-    })},confirmButton={TextButton(onClick={info=null}){Text("知道了")}}) }
-    if(proactive)ProactiveGlobalDialog(state,vm){proactive=false}
-    if(dockEditor)DockSettingsDialog(dock,onDismiss={dockEditor=false},onSave={onSaveDock(it);dockEditor=false})
 }
 
 @Composable
-private fun DockSettingsDialog(dock:CompanionDockConfig,onDismiss:()->Unit,onSave:(CompanionDockConfig)->Unit) {
-    var order by remember(dock){mutableStateOf(dock.order)}
-    var visible by remember(dock){mutableStateOf(dock.visible)}
-    AlertDialog(
-        onDismissRequest=onDismiss,
-        title={Text("导航栏")},
-        text={
-            Column(Modifier.fillMaxWidth().heightIn(max=adaptiveDialogContentMaxHeight(480.dp)).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Text("勾选要直接显示的页面，并调整排列顺序。隐藏的页面仍可从‘更多页面’打开。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                order.forEachIndexed { index,destination->
-                    Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).toggleable(value=destination in visible,role=Role.Checkbox,onValueChange={checked->visible=if(checked)visible+destination else visible-destination}),verticalAlignment=Alignment.CenterVertically) {
-                            Checkbox(checked=destination in visible,onCheckedChange=null)
-                            Text(destination.title,Modifier.weight(1f))
-                        }
-                        IconButton(enabled=index>0,onClick={order=order.toMutableList().also { it.add(index-1,it.removeAt(index)) }},modifier=Modifier.size(48.dp).semantics {contentDescription="将${destination.title}页面上移"}) {Icon(Icons.Default.ArrowUpward,contentDescription=null)}
-                        IconButton(enabled=index<order.lastIndex,onClick={order=order.toMutableList().also { it.add(index+1,it.removeAt(index)) }},modifier=Modifier.size(48.dp).semantics {contentDescription="将${destination.title}页面下移"}) {Icon(Icons.Default.ArrowDownward,contentDescription=null)}
-                    }
-                }
-                TextButton(onClick={order=CompanionDockConfig.DEFAULT.order;visible=CompanionDockConfig.DEFAULT.visible}) {Text("恢复默认顺序")}
-            }
-        },
-        confirmButton={Button(onClick={onSave(CompanionDockConfig(order,visible))}) {Text("保存")}},
-        dismissButton={TextButton(onClick=onDismiss){Text("取消")}}
-    )
-}
-
-@Composable
-private fun PermissionCenterPage(
+internal fun PermissionCenterPage(
     state:CompanionState,
     vm:CompanionViewModel,
     onBack:()->Unit,
@@ -367,7 +282,7 @@ private fun PermissionCenterPage(
             Text("Android 系统权限",Modifier.semantics {heading()},style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
             PermissionStatusCard(
                 "通知",
-                "日程提醒：${notificationChannelStatus(reminderChannelEnabled)}；主动消息：${notificationChannelStatus(proactiveChannelEnabled)}。两类通知都使用固定隐私文案。",
+                "日程提醒：${notificationChannelStatus(reminderChannelEnabled)}；主动消息：${notificationChannelStatus(proactiveChannelEnabled)}。主动消息的锁屏详情可在总开关中设置。",
                 when {
                     !notificationPermissionGranted->"尚未授予 Android 13+ 通知权限"
                     !appNotificationsEnabled->"应用通知在系统设置中关闭"
@@ -427,8 +342,8 @@ internal data class RoleDeleteRequest(val role:RoleEntity,val conversations:Int)
     // Keep one deletion explanation at every entry so a role removal cannot be confused with clearing its private chat.
     AlertDialog(onDismissRequest={if(!working)onDismiss()},title={Text("删除“${request.role.name}”？")},
         text={Column(Modifier.heightIn(max=adaptiveDialogContentMaxHeight(440.dp)).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Text("将停止该角色的生成，并永久删除其 ${request.conversations} 段私聊、角色设定、家园中的人物与赠礼、长期记忆、日记、日程、经期记录及共同活动。共享家园、田地、家具和背包保留。此操作无法撤销。")
-            Text("该角色会从参与的群聊移除，过去的群发言保留。共享模型连接保留。",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("将停止该角色的生成，并永久删除其 ${request.conversations} 段私聊、角色设定、长期记忆、日记、角色动态及互动、日程、经期记录及共同活动。此操作无法撤销。")
+            Text("该角色会从参与的群聊移除，过去的群发言保留。共享模型服务保留。",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }},
         confirmButton={TextButton(enabled=!working,onClick=onConfirm){Text(if(working)"正在删除…"else"删除角色及其数据",color=MaterialTheme.colorScheme.error)}},
         dismissButton={TextButton(enabled=!working,onClick=onDismiss){Text("取消")}})
@@ -513,7 +428,7 @@ private fun RoleToolPermissionGroup(
     }
 }
 
-@Composable private fun EditorHeader(title: String,onBack:()->Unit) {
+@Composable internal fun EditorHeader(title: String,onBack:()->Unit) {
     Row(Modifier.fillMaxWidth().padding(top=8.dp,bottom=16.dp),verticalAlignment=Alignment.CenterVertically) {
         IconButton(onClick=onBack){Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回")}
         Text(title,Modifier.semantics {heading()},style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)

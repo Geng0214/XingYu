@@ -10,7 +10,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.ai.assistance.operit.data.security.*
 import com.ai.assistance.operit.ui.main.MainActivity
 import com.ai.assistance.operit.ui.main.CompanionViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -50,7 +52,7 @@ class PrivacyLockAndroidTest {
             instrumentation.waitForIdleSync()
             val content=text(instrumentation.uiAutomation.rootInActiveWindow)
             if(locked&&content.contains("隐私锁屏"))return
-            if(!locked&&!content.contains("隐私锁屏")&&content.contains("设置")&&content.contains("角色"))return
+            if(!locked&&!content.contains("隐私锁屏")&&content.contains("我的")&&content.contains("动态"))return
             SystemClock.sleep(50)
         }while(SystemClock.uptimeMillis()<deadline)
         fail("Expected privacy screen locked=$locked")
@@ -61,7 +63,8 @@ class PrivacyLockAndroidTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use {scenario->
                 awaitScreen(true)
-                var vm:CompanionViewModel?=null;var delivered=0
+                lateinit var vm:CompanionViewModel
+                var delivered=0
                 scenario.onActivity {activity->
                     val model=ViewModelProvider(activity)[CompanionViewModel::class.java];vm=model
                     assertFalse(model.privacy.state.value.canAccess)
@@ -70,12 +73,13 @@ class PrivacyLockAndroidTest {
                     val ticket=model.privacy.begin(PrivacyPurpose.UNLOCK)!!
                     runBlocking {assertTrue(model.privacy.authenticated(ticket.id){fail()})}
                 }
+                runBlocking {withTimeout(10_000) {vm.state.first {it.ready}}}
                 awaitScreen(false)
                 scenario.onActivity {assertEquals(1,delivered)}
                 scenario.moveToState(Lifecycle.State.STARTED)
-                assertFalse("Losing foreground must lock before onStop",vm!!.privacy.state.value.canAccess)
+                assertFalse("Losing foreground must lock before onStop",vm.privacy.state.value.canAccess)
                 scenario.moveToState(Lifecycle.State.CREATED)
-                assertFalse(vm!!.privacy.state.value.canAccess)
+                assertFalse(vm.privacy.state.value.canAccess)
                 scenario.moveToState(Lifecycle.State.RESUMED)
                 awaitScreen(true)
                 scenario.onActivity {activity->

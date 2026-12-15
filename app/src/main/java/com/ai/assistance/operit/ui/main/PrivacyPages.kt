@@ -81,6 +81,6 @@ internal val LocalPrivacyAuthentication=staticCompositionLocalOf<(PrivacyPurpose
         HorizontalDivider()
         Text("本机数据保护",style=MaterialTheme.typography.titleMedium)
         Text("聊天、人设、图片与插件内容继续使用 SQLCipher 加密；API Key 独立保护。隐私锁控制应用访问，不改变已有数据库密钥。系统备份和截图继续关闭。")
-        Text("可在设置中的“加密备份”保存个人备份。请勿在确认备份可恢复前卸载或清空数据；修改系统锁屏后若验证不可用，请先恢复系统认证条件。",style=MaterialTheme.typography.bodyMedium)
+        Text("可在“我的 → 加密备份”保存个人备份。请勿在确认备份可恢复前卸载或清空数据；修改系统锁屏后若验证不可用，请先恢复系统认证条件。",style=MaterialTheme.typography.bodyMedium)
     }
 }

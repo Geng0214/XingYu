@@ -38,12 +38,12 @@
 - 仅执行 `./ci/build.ps1 -Tasks ':app:assembleRelease'`，最终构建成功，耗时 2 分 39 秒；没有执行默认任务中的单元测试。
 - `apksigner verify --verbose` 确认 v2 签名有效；`zipalign -c -P 16 4` 检查通过；`ci/script/verify_apk.py --stage HOME_GAME` 静态检查通过，结果见 [apk-audit.json](apk-audit.json)。
 - 最终 APK 已覆盖安装到 MuMu，安装成功，应用可启动；该构建已核对 200% 字号田地修复及最终家园界面。最后一次读取的 `AndroidRuntime` 错误日志没有应用异常输出；本轮 MuMu 的 UI 自动化进程曾在导出控件树后自身退出，不记为应用崩溃。
-- 交付文件：[local-companion-0.39.0.apk](../../output/local-companion-0.39.0.apk)，版本 0.39.0 / code 40，19,337,907 字节。SHA-256：`D3AC40B7420F84338621A46E120916B9308B26BC094497A2F674AAE06C727528`。
+- 交付文件：local-companion-0.39.0.apk（历史交付包未随仓库保留），版本 0.39.0 / code 40，19,337,907 字节。SHA-256：`D3AC40B7420F84338621A46E120916B9308B26BC094497A2F674AAE06C727528`。
 - 聊天首页加号菜单使用“角色管理”。本轮交付 APK 与安装说明，历史源码包及交付清单未重新生成。
 
 ## 背景素材
 
-使用图像生成模型生成[春日庭院背景](../../app/src/main/res/drawable-nodpi/home_meadow.png)。背景只承载草地与树木，人物、房屋、家具、作物、文字、按钮由应用实时绘制，购买家具与穿搭会改变实际场景。
+使用图像生成模型生成春日庭院背景（该阶段生成稿未入库）。背景只承载草地与树木，人物、房屋、家具、作物、文字、按钮由应用实时绘制，购买家具与穿搭会改变实际场景。
 
 生成提示：
 

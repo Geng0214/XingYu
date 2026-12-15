@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>角色一览</title>
+<link rel="stylesheet" href="../kit.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+    <p class="brand"><span class="brand-mark" aria-hidden="true"></span>角色一览</p>
+    <button class="icon-btn" id="theme" type="button"></button>
+</header>
+
+<main class="app">
+    <section class="hero">
+        <h1 class="hero-title" id="hero-title" tabindex="-1" data-enter>角色</h1>
+        <p class="hero-lede" id="hero-lede" data-enter></p>
+        <div class="hero-actions" data-enter>
+            <button class="pill" type="button" data-open="chat">回到对话</button>
+        </div>
+    </section>
+
+    <section class="section" data-reveal aria-labelledby="cards-title">
+        <div class="section-head">
+            <h2 class="section-title" id="cards-title">全部角色<span class="section-count" id="roles-count"></span></h2>
+        </div>
+        <div class="cards" id="cards"></div>
+    </section>
+
+    <section class="section" data-reveal aria-labelledby="pet-title">
+        <div class="section-head">
+            <h2 class="section-title" id="pet-title">宠物</h2>
+        </div>
+        <div class="panel" id="pet"></div>
+    </section>
+
+    <p class="foot">本页只读取本机数据，不联网。</p>
+</main>
+
+<div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-name" hidden>
+    <div class="sheet-head">
+        <span class="avatar sheet-avatar" id="sheet-avatar"></span>
+        <div class="sheet-head-text">
+            <h2 class="sheet-name" id="sheet-name"></h2>
+            <p class="sheet-time" id="sheet-time"></p>
+        </div>
+        <button class="icon-btn" id="sheet-close" type="button" aria-label="关闭"></button>
+    </div>
+    <p class="sheet-preview" id="sheet-preview"></p>
+    <div class="sheet-actions" id="sheet-actions"></div>
+</div>
+
+<p class="status" id="status" role="status" aria-live="polite"></p>
+<script src="../kit.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

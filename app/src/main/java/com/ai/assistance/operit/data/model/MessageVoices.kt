@@ -37,9 +37,7 @@ data class MessageVoice(
     val waveform:ByteArray,
     val sha256:String,
     val data:ByteArray
-) {
-    fun promptVoice()=PromptVoice(sampleRate,durationMs,waveform.copyOf(),sha256,data.copyOf()).also(PromptVoice::validate)
-}
+)
 
 object MessageVoices {
     const val SAMPLE_RATE=16000

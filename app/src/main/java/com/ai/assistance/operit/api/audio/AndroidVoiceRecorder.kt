@@ -31,12 +31,61 @@ class AndroidVoiceRecorder(private val context:Context) {
 
     fun prepare(){stopRequested=false;cancelRequested=false}
 
-    suspend fun record(binding:CommunicationAudioBinding,onReady:()->Unit={}):RecordedVoice {
+    suspend fun record(binding:CommunicationAudioBinding,autoPause:Boolean=false,onReady:()->Unit={}):RecordedVoice {
         var produced:RecordedVoice?=null
-        try {return withContext(Dispatchers.IO) {
+        val out = WipingBuffer()
+        try {
+            return capture(binding, autoPause, onReady, { bytes, size -> out.write(bytes, 0, size) }) { rate, check ->
+                val raw = out.toByteArray()
+                var pcm: ByteArray? = null
+                try {
+                    pcm = if (rate == 8_000) CommunicationPcm.capture(raw, check) else raw
+                    val result = RecordedVoice(pcm, pcm.size * 1000L / (SpeechServices.RECORD_SAMPLE_RATE * 2))
+                    produced = result
+                    SpeechServices.validateRecording(result)
+                    check()
+                    result
+                } catch (e: Throwable) {
+                    pcm?.fill(0)
+                    throw e
+                } finally {
+                    if (pcm !== raw) raw.fill(0)
+                }
+            }
+        } catch (e: Throwable) {
+            // Cancellation on the IO-to-caller handoff or failed cleanup must not abandon PCM.
+            produced?.pcm?.fill(0)
+            throw e
+        } finally {
+            out.wipe()
+        }
+    }
+
+    internal suspend fun recognizeOnDevice(
+        binding: CommunicationAudioBinding,
+        autoPause: Boolean,
+        onReady: () -> Unit,
+        onCaptured: () -> Unit,
+        onPartial: (String) -> Unit
+    ): String = AndroidOnDeviceSpeech(context).stream(sampleRate(binding), onPartial) { write ->
+        // 路由确认前的采样不进入识别器。本机通话逐块传输，不生成可供在线服务提交的录音。
+        capture(binding, autoPause, onReady, write) { _, check -> check() }
+        onCaptured()
+    }
+
+    private fun sampleRate(binding: CommunicationAudioBinding) =
+        if (binding.input.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) 8_000 else SpeechServices.RECORD_SAMPLE_RATE
+
+    private suspend fun <T> capture(
+        binding: CommunicationAudioBinding,
+        autoPause: Boolean,
+        onReady: () -> Unit,
+        deliver: suspend (ByteArray, Int) -> Unit,
+        finish: (Int, () -> Unit) -> T
+    ): T = withContext(Dispatchers.IO) {
         if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)throw ChatFailure("MICROPHONE_PERMISSION")
         val channel=AudioFormat.CHANNEL_IN_MONO;val encoding=AudioFormat.ENCODING_PCM_16BIT
-        val rate=if(binding.input.type==AudioDeviceInfo.TYPE_BLUETOOTH_SCO)8_000 else SpeechServices.RECORD_SAMPLE_RATE
+        val rate=sampleRate(binding)
         val limit=rate*2*SpeechServices.MAX_RECORD_SECONDS
         val minimum=AudioRecord.getMinBufferSize(rate,channel,encoding)
         if(minimum<=0)throw ChatFailure("MICROPHONE_UNAVAILABLE")
@@ -46,7 +95,6 @@ class AndroidVoiceRecorder(private val context:Context) {
             .setBufferSizeInBytes(buffer.size*2).build()} catch(_:SecurityException){throw ChatFailure("MICROPHONE_PERMISSION")}
           catch(_:Exception){throw ChatFailure("MICROPHONE_UNAVAILABLE")}
         if(!active.compareAndSet(null,recorder)){recorder.release();throw ChatFailure("SPEECH_BUSY")}
-        val out=WipingBuffer()
         val observer=AndroidObservedAudioRoute(audioManager,recorder,binding.input,true,binding.requireLease) {
             try {recorder.stop()}catch(_:Exception){}
         }
@@ -88,34 +136,33 @@ class AndroidVoiceRecorder(private val context:Context) {
             }
             fun checkRecording(){checkOwner();observer.requireReady()}
             checkRecording();onReady();checkRecording()
-            while(!stopRequested&&out.size()<limit) {
+            val pauseDetector = if (autoPause) SpeechPauseDetector(rate) else null
+            var captured = 0
+            while(!stopRequested&&captured<limit) {
                 checkRecording()
-                val requested=minOf(buffer.size,limit-out.size())
+                val requested=minOf(buffer.size,limit-captured)
                 val read=PcmTransfer.read(requested,{count->recorder.read(buffer,0,count,AudioRecord.READ_NON_BLOCKING)},::checkRecording,{stopRequested})
                 checkRecording()
-                if(read>0)out.write(buffer,0,read)
+                if(read>0) {
+                    val bytesThroughPause = pauseDetector?.bytesThroughPause(buffer, read)
+                    // A single read can contain samples from after the pause boundary.
+                    val size = if (bytesThroughPause == null) read else bytesThroughPause
+                    deliver(buffer, size)
+                    captured += size
+                    if (bytesThroughPause != null) break
+                }
             }
             checkOwner();observer.requireReady()
-            val raw=out.toByteArray()
-            var pcm:ByteArray?=null
-            try {
-                fun checkCapture(){checkOwner();observer.requireReady()}
-                pcm=if(rate==8_000)CommunicationPcm.capture(raw,::checkCapture) else if(raw.size%2==0)raw else raw.copyOf(raw.size-1)
-                val result=RecordedVoice(pcm,pcm.size*1000L/(SpeechServices.RECORD_SAMPLE_RATE*2)).also {produced=it}
-                SpeechServices.validateRecording(result);checkCapture();result
-            } catch(e:Throwable){pcm?.fill(0);throw e}
-            finally {if(pcm!==raw)raw.fill(0)}
+            if (pauseDetector != null && !pauseDetector.hasSpeech && !stopRequested) throw ChatFailure("VOICE_NO_SPEECH")
+            if (captured * 1000L < SpeechServices.MIN_RECORD_MS * rate * 2) throw ChatFailure("RECORDING_TOO_SHORT")
+            finish(rate, ::checkRecording)
         } catch(e:IllegalArgumentException){throw ChatFailure("RECORDING_TOO_SHORT")}
           finally {
-            buffer.fill(0);out.wipe()
+            buffer.fill(0)
             try {observer.close()}finally {
                 try {if(recorder.recordingState==AudioRecord.RECORDSTATE_RECORDING)recorder.stop()}catch(_:Exception){}
                 try {recorder.release()}finally{active.compareAndSet(recorder,null)}
             }
-        }
-        }}catch(e:Throwable){
-            // Cancellation on the IO-to-caller handoff or failed cleanup must not abandon PCM.
-            produced?.pcm?.fill(0);throw e
         }
     }
 

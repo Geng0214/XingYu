@@ -44,7 +44,7 @@
 - 四次执行 `./ci/build.ps1 -Tasks ':app:assembleRelease'`，均成功：3 分 33 秒、2 分 54 秒、2 分 52 秒、3 分 25 秒。第 1 包的图标运行时异常已修复；第 3 包包含田地与大字号卡片调整；最后一次包含首页开场白查询修复。
 - 最终 APK 已覆盖安装到 MuMu并成功冷启动。最后读取当前运行阶段的 1200 条 `AndroidRuntime:E` 日志没有异常输出；此前失败包的异常不记为最终通过。
 - `apksigner verify --verbose` 确认 v2 签名有效，`zipalign -c -P 16 4` 退出 0。项目 `.venv` 中执行 `ci/script/verify_apk.py --stage HOME_POLISH` 为 PASS，范围见[包检查](apk-audit.json)。
-- 最终单版 [local-companion-0.39.0.apk](../../output/local-companion-0.39.0.apk)：版本 0.39.0 / code 40，19,341,499 字节，SHA-256：`5F2431A940D812DEB0A11903E408F2F437820F8F5C2B12709C8FAF891C71515E`。
+- 最终单版 local-companion-0.39.0.apk（历史交付包未随仓库保留）：版本 0.39.0 / code 40，19,341,499 字节，SHA-256：`5F2431A940D812DEB0A11903E408F2F437820F8F5C2B12709C8FAF891C71515E`。
 - 数据库 schema 32、备份 v30 和家园内部存档格式 2 不变；本次新增读取查询、主题定义及资源，不做数据格式迁移。安装说明同步；历史源码包和 `delivery.json` 未重新生成。
 
 ## 验证边界

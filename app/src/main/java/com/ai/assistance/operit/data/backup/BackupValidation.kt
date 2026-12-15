@@ -1,10 +1,9 @@
 package com.ai.assistance.operit.data.backup
 
-import com.ai.assistance.operit.data.model.HomeState
-import com.ai.assistance.operit.data.model.HomeAction
-import com.ai.assistance.operit.data.model.HomeActionCodec
-import com.ai.assistance.operit.data.model.HomeScope
-import com.ai.assistance.operit.data.model.RoleAccessScope
+import com.ai.assistance.operit.data.model.RoomPet
+import com.ai.assistance.operit.data.model.YardCodec
+import com.ai.assistance.operit.data.model.YardSave
+import com.ai.assistance.operit.data.model.CatBreed
 
 import com.ai.assistance.operit.api.chat.llmprovider.EndpointCompleter
 import com.ai.assistance.operit.core.tools.mcp.RemoteMcpSession
@@ -28,6 +27,12 @@ import com.ai.assistance.operit.data.model.ImageGenerationConfig
 import com.ai.assistance.operit.data.model.GeneratedImage
 import com.ai.assistance.operit.data.model.ImageGenerations
 import com.ai.assistance.operit.data.model.MessageState
+import com.ai.assistance.operit.data.model.MomentAuthor
+import com.ai.assistance.operit.data.model.RoleMomentText
+import com.ai.assistance.operit.data.model.RoleMomentParticipant
+import com.ai.assistance.operit.data.model.RoleMomentComment
+import com.ai.assistance.operit.data.model.validateMomentInteractions
+import com.ai.assistance.operit.api.chat.PrivateChatContextJson
 import com.ai.assistance.operit.data.model.ReadingDocument
 import com.ai.assistance.operit.data.model.ReadingDocuments
 import com.ai.assistance.operit.data.model.Memories
@@ -55,7 +60,7 @@ internal object BackupValidation {
         s.tables.forEachIndexed {index,rows->
             val t=BackupSchema.tables[index]
             require(rows.all {it.table==t&&it.values.size==t.columns.size})
-            require(rows.map {r->t.primary.map {r.text(it)}}.distinct().size==rows.size)
+            require(rows.map {r->t.primary.map {requireNotNull(r[it])}}.distinct().size==rows.size)
             rows.forEach {r->t.columns.forEach {c->
                 val value=r[c.name]
                 if(value==null)require(c.nullable)else when(c.type){
@@ -64,7 +69,7 @@ internal object BackupValidation {
                     BackupType.REAL->require(value is Double&&value.isFinite())
                     BackupType.BLOB->require(value is ByteArray&&value.size<=c.limit)
                 }
-                if(c.name in setOf("id","roleId","spaceId","chatId","configId","assistantId","messageId","extensionId","requestId","credentialRef","defaultConfigId")&&value!=null)
+                if(c.name in setOf("id","roleId","spaceId","chatId","configId","assistantId","messageId","extensionId","requestId","credentialRef","defaultConfigId","momentId")&&value!=null)
                     require(value is String&&value.isNotBlank()&&value.length<=128)
             }}
         }
@@ -81,6 +86,27 @@ internal object BackupValidation {
         fun scope(r:BackupRow) {require(roles[r.text("roleId")]?.text("spaceId")==r.text("spaceId"))}
         fun positive(r:BackupRow,vararg fields:String){fields.forEach {require(r.number(it) in 1..Long.MAX_VALUE-1)}}
         fun bool(r:BackupRow,field:String){require(r.number(field) in 0..1)}
+        val moments = s.rows("role_moments").associateBy { it.text("id") }
+        moments.values.forEach { row ->
+            scope(row)
+            MomentAuthor.valueOf(row.text("author"))
+            RoleMomentText.validate(row.text("content"), RoleMomentText.POST_LIMIT)
+            bool(row, "liked")
+            require(row.number("createdAt") >= 0)
+        }
+        val participants = s.rows("role_moment_participants").map { row ->
+            bool(row, "liked")
+            bool(row, "visible")
+            RoleMomentParticipant(row.text("momentId"), row.text("roleId"), row.text("spaceId"),
+                row.number("visible") == 1L, row.number("liked") == 1L)
+        }
+        val comments = s.rows("role_moment_comments").map { row ->
+            RoleMomentComment(row.text("id"), row.text("momentId"), row.text("content"), row.number("createdAt"),
+                row["roleId"] as String?, row["spaceId"] as String?, row["parentCommentId"] as String?)
+        }
+        validateMomentInteractions(moments.keys, roles.values.mapTo(mutableSetOf()) {
+            com.ai.assistance.operit.data.model.RoleAccessScope(it.text("id"), it.text("spaceId"))
+        }, participants, comments)
         fun definition(r:BackupRow) {val schema=r.text("inputSchema");require(schema.toByteArray().size<=65536&&r.text("description").length<=8000)
             StrictJson(schema).validate();require(JSONObject(schema).getString("type")=="object")}
         require(roles.values.map {it.text("spaceId")}.distinct().size==roles.size)
@@ -97,6 +123,25 @@ internal object BackupValidation {
             bool(r,"visionEnabled")
         }
         chats.values.forEach {r->require(roles.containsKey(r.text("roleId"))&&models.containsKey(r.text("configId"))&&r.number("createdAt")>=0&&r.text("openingMessage").length<=8000);bool(r,"pinned")}
+        chats.values.forEach { chat ->
+            val context = PrivateChatContextJson.decode(chat.text("privateContextJson"))
+            context.pending.forEach { entry ->
+                val user = requireNotNull(messages[entry.userId])
+                val reply = requireNotNull(messages[entry.assistantId])
+                require(user.text("kind") == "user" && reply.text("kind") == "assistant")
+                require(reply.number("createdAt") == entry.messageAt)
+                for (source in listOf(user, reply)) {
+                    require(source.text("chatId") == chat.text("id") && source.text("requestId") == entry.requestId)
+                    require(source.text("state") == "COMPLETE")
+                }
+            }
+            context.through?.let { position ->
+                messages[position.userId]?.let { user ->
+                    require(user.text("chatId") == chat.text("id") && user.text("kind") == "user")
+                    require(user.number("createdAt") == position.createdAt)
+                }
+            }
+        }
         s.rows("worldbook_entries").forEach {r->
             scope(r);positive(r,"version");bool(r,"enabled")
             require(r["chatId"]==null||chats[r["chatId"]]?.text("roleId")==r.text("roleId"))
@@ -172,6 +217,16 @@ internal object BackupValidation {
             require(chats.containsKey(r.text("chatId"))&&r.text("kind") in setOf("user","assistant"))
             require(r.text("state") in setOf("QUEUED","WAITING","GENERATING","COMPLETE","CANCELLED","FAILED"))
             require(r.text("bubbleStyle") in setOf("short","paragraph")&&r.number("createdAt")>=0);bool(r,"favorite")
+        }
+        s.rows("chat_events").forEach { row ->
+            val event = com.ai.assistance.operit.data.db.ChatEvent(row.text("id"), row.text("chatId"),
+                row["messageId"] as String?, row.text("kind"), row.number("createdAt"))
+            require(event.chatId in chats)
+            event.messageId?.let { id ->
+                val message = requireNotNull(messages[id])
+                require(message.text("chatId") == event.chatId && message.text("kind") == "user")
+                require(message.number("createdAt") == event.createdAt)
+            }
         }
         // A request must never join two role spaces, even when the archive is correctly encrypted.
         messages.values.groupBy {it.text("requestId")}.values.forEach {group->require(group.map {it.text("chatId")}.distinct().size==1&&group.map {it.text("kind")}.distinct().size==group.size)}
@@ -318,7 +373,22 @@ internal object BackupValidation {
         }
         GroupBackup.validate(s)
         PlayBackup.validate(s)
-        HomeBackup.validate(s)
+        val pets = s.rows("pet_space")
+        require(pets.size <= 1)
+        pets.forEach { pet ->
+            val owner = pet["coOwnerId"] as String?
+            require(owner == null || owner in roles)
+            RoomPet(
+                pet.number("slot"), pet.text("name"), CatBreed.valueOf(pet.text("breed")),
+                pet.number("adoptedAt"), pet.number("fedAt"), pet.number("bathedAt"), pet.number("restedAt"), owner
+            )
+        }
+        val yards = s.rows("pet_yard")
+        require(yards.size <= 1)
+        yards.forEach { row ->
+            val save = YardSave(row.number("slot"), row.text("stateJson"))
+            YardCodec.decode(save.stateJson)
+        }
         require(s.credentials.map {it.ref}.distinct().size==s.credentials.size)
         require(if(s.includesCredentials)s.credentials.map {it.ref}.toSet()==bindings.keys else s.credentials.isEmpty())
         s.credentials.forEach {require(bindings[it.ref]==it.endpoint&&it.key.isNotBlank()&&it.key.length<=8192&&it.key.none(Char::isISOControl))}
@@ -399,24 +469,52 @@ internal object BackupRemap {
     fun create(s:BackupSnapshot,credentialRefs:Map<String,String>,now:Long):BackupSnapshot {
         val normalized=SingleConversationArchive.merge(s)
         val maps=mutableMapOf<String,MutableMap<String,String>>()
+        // 恢复时为同一毫秒的消息按原 ID 顺序分配新身份，防止对话先后颠倒。
+        val ties = normalized.rows("messages").groupBy { it.text("chatId") to it.number("createdAt") }
+        val messageIds = mutableMapOf<String,String>()
+        ties.values.filter { it.size > 1 }.forEach { group ->
+            val batch = UUID.randomUUID().toString()
+            group.sortedBy { it.text("id") }.forEachIndexed { index, row ->
+                messageIds[row.text("id")] = "$batch-${index.toString().padStart(8, '0')}"
+            }
+        }
+        maps["message"] = messageIds
         fun identity(domain:String,value:String)=maps.getOrPut(domain){mutableMapOf()}.getOrPut(value){UUID.randomUUID().toString()}
         val rows=normalized.tables.map {table->table.map {r->
             val changes=mutableMapOf<String,Any?>()
             r.table.columns.forEach {c->val value=r[c.name]
                 val domain=when(c.name){
-                    "id"->when(r.table.name){"home_world"->null;"play_sessions"->"play_activity";"group_members"->"group_member";"group_messages"->"group_message";"roles"->"role";"chats"->"chat";"messages"->"message";"model_configs"->"config";"image_generation_configs"->"image_config";"generated_images"->"generated_image";"music_tracks"->"music_track";"bilibili_watches"->"bilibili_watch";"music_sessions"->"music_session";"shared_activities"->"shared_activity";"speech_service_configs"->"speech_config";"reading_documents"->"reading_document";"mcp_extensions"->"extension";"worldbook_entries"->"worldbook";"relationship_entries"->"relationship";"memory_entries"->"memory";"diary_entries"->"diary";"planner_entries"->"planner";"cycle_records"->"cycle";"sticker_assets"->"sticker";"scheduled_messages"->"scheduled_message";"regex_scripts"->"regex_script";"preset_entries"->"preset";else->error("Unknown ID")}
-                    "commandId"->"home_command";"activityId"->"play_activity";"trackId"->"music_track";"readingDocumentId"->"reading_document";"roleId"->"role";"spaceId"->if(r.table.name.startsWith("group_"))"group_space"else "space";"groupId"->"group";"roleSpaceId"->"space";"participantId"->"group_member";"userId"->"group_message";"chatId","sourceChatId"->"chat";"configId"->if(r.table.name=="generated_images")"image_config" else "config";"defaultConfigId"->"config"
+                    "id"->when(r.table.name){
+                        "role_moments"->"moment"
+                        "chat_events"->"chat_event"
+                        "role_moment_comments"->"moment_comment"
+                        "play_sessions"->"play_activity";"group_members"->"group_member";"group_messages"->"group_message";"roles"->"role";"chats"->"chat";"messages"->"message";"model_configs"->"config";"image_generation_configs"->"image_config";"generated_images"->"generated_image";"music_tracks"->"music_track";"bilibili_watches"->"bilibili_watch";"music_sessions"->"music_session";"shared_activities"->"shared_activity";"speech_service_configs"->"speech_config";"reading_documents"->"reading_document";"mcp_extensions"->"extension";"worldbook_entries"->"worldbook";"relationship_entries"->"relationship";"memory_entries"->"memory";"diary_entries"->"diary";"planner_entries"->"planner";"cycle_records"->"cycle";"sticker_assets"->"sticker";"scheduled_messages"->"scheduled_message";"regex_scripts"->"regex_script";"preset_entries"->"preset";else->error("Unknown ID")
+                    }
+                    "coOwnerId"->"role"
+                    "momentId"->"moment"
+                    "parentCommentId"->"moment_comment"
+                    "activityId"->"play_activity";"trackId"->"music_track";"readingDocumentId"->"reading_document";"roleId"->"role";"spaceId"->if(r.table.name.startsWith("group_"))"group_space"else "space";"groupId"->"group";"roleSpaceId"->"space";"participantId"->"group_member";"userId"->"group_message";"chatId","sourceChatId"->"chat";"configId"->if(r.table.name=="generated_images")"image_config" else "config";"defaultConfigId"->"config"
                     "assistantId","messageId","sourceUserMessageId","sourceAssistantMessageId"->when {r.table.name.startsWith("play_")->"play_assistant";r.table.name.startsWith("group_")->"group_message";else->"message"};"requestId","sourceRequestId"->when {r.table.name.startsWith("play_")->"play_request";r.table.name.startsWith("group_")->"group_request";else->"request"};"replacedById"->"memory";"extensionId"->"extension";else->null
                 }
                 if(domain!=null&&value!=null)changes[c.name]=identity(domain,value as String)
                 if(c.name=="credentialRef"&&value!=null)changes[c.name]=requireNotNull(credentialRefs[value])
             }
-            if(r.table.name=="home_world") {
-                listOf("initialJson","stateJson").forEach {column->changes[column]=com.ai.assistance.operit.data.model.HomeCodec.remap(r.text(column),{identity("role",it)},{identity("space",it)})}
-            }
-            if(r.table.name=="home_events") {
-                val action=HomeActionCodec.decode(r.text("actionJson"))
-                changes["actionJson"]=HomeActionCodec.encode(HomeActionCodec.remap(action,{identity("role",it)},{identity("space",it)},{identity("play_activity",it)}))
+            if (r.table.name == "chats" && r.text("privateContextJson").isNotEmpty()) {
+                val context = PrivateChatContextJson.decode(r.text("privateContextJson"))
+                // 还原用户设置、来源和游标。换机后需由用户核对模型再开启自动请求。
+                val settings = context.settings
+                val restored = context.copy(
+                    settings = settings.copy(triggerEnabled = false,
+                        maximumEnabled = settings.mode == com.ai.assistance.operit.api.chat.ChatContextMode.DYNAMIC && settings.maximumEnabled,
+                        rollingAuto = false),
+                    authorizedModel = null,
+                    through = context.through?.let { it.copy(userId = identity("message", it.userId)) },
+                    pending = context.pending.map { entry ->
+                        entry.copy(requestId = identity("request", entry.requestId),
+                            userId = identity("message", entry.userId), assistantId = identity("message", entry.assistantId))
+                    }
+                )
+                changes["privateContextJson"] = PrivateChatContextJson.encode(restored)
             }
             if(r.table.name=="play_sessions"&&r["requestId"]!=null) {
                 require(r.number("version")<Long.MAX_VALUE)

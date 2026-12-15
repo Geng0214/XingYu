@@ -34,7 +34,7 @@
 
 - 本轮两次执行 `./ci/build.ps1 -Tasks ':app:assembleRelease'`，分别成功耗时 2 分 41 秒、3 分 8 秒；第二次包含大字号标题修复。
 - 最终 APK 已覆盖安装到 MuMu，启动成功；`apksigner verify --verbose` 确认 v2 签名有效，`zipalign -c -P 16 4` 检查通过，静态检查见 [apk-audit.json](apk-audit.json)。最后一次 `AndroidRuntime` 错误日志读取没有应用异常输出。
-- 单版 [local-companion-0.39.0.apk](../../output/local-companion-0.39.0.apk)，版本 0.39.0 / code 40，19,337,907 字节。SHA-256：`5C8E25DCDC68E87E2EAB135667D5ED60985CE4540262E232BD6821A2ABB3E464`。
+- 单版 local-companion-0.39.0.apk（历史交付包未随仓库保留），版本 0.39.0 / code 40，19,337,907 字节。SHA-256：`5C8E25DCDC68E87E2EAB135667D5ED60985CE4540262E232BD6821A2ABB3E464`。
 - 安装说明同步更新；历史源码包及 `delivery.json` 未重新生成。
 
 ## 验证边界

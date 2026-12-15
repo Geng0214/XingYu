@@ -64,7 +64,7 @@ class BackupTest {
             val chat=ChatEntity("chat-$owner",role.id,cfg.id,"chat")
             // Fixtures may already contain the first user turn; inject at the format boundary and then validate it.
             val dressed=if(outfits&&(state is DateStoryState||state is JourneyState))PlayStates.decode(org.json.JSONObject(state.encode())
-                .put("schemaVersion",6).put("outfits",PlayOutfits(if(owner=="a")HomeItem.SUN_HAT else HomeItem.GARDEN_SUIT,HomeItem.APRON).encode()).toString())else state
+                .put("schemaVersion",6).put("outfits",PlayOutfits(if(owner=="a")StoryOutfit.SUN_HAT else StoryOutfit.GARDEN_SUIT,StoryOutfit.APRON).encode()).toString())else state
             val s=PlaySession(PlayAccessScope(role.scope(),chat.id,"play-$owner"),"一起玩",dressed)
             return PlayGenerations.prepare(s,s.scope,s.version,role,chat,cfg,"play-request-$owner")
         }
@@ -83,97 +83,72 @@ class BackupTest {
         val records=listOf(stored("play_sessions",aRow),stored("play_sessions",bRow),stored("play_requests",q),stored("play_requests",pending))
         return base.copy(tables=base.tables.mapIndexed {i,old->old+records.filter {it.table==BackupSchema.tables[i]}})
     }
-    private fun homeFixture():BackupSnapshot {
-        val base=fixture(true);val (home,commands)=HomeTestData.garden()
-        val records=listOf(stored("home_world",home))+commands.map {stored("home_events",it)}
-        return base.copy(tables=base.tables.mapIndexed {i,old->old+records.filter {it.table==BackupSchema.tables[i]}})
-    }
-    private fun rewardFixture():BackupSnapshot {
-        val base=homeFixture();val (home,commands)=HomeTestData.garden()
-        val game=AdventureGameTest().completed(true);val proof=HomeAdventureProof.from(game)
-        var state=home.value();val ledger=commands.toMutableList()
-        HomeAdventureReward.entries.forEach {reward->
-            val action=HomeAction.AdventureReward("reward-source",reward,proof,HomeTestData.a)
-            val change=state.apply(state.scope,state.version,state.updatedAt,action)
-            ledger+=HomeCommandRow("reward-${reward.name}",home.id,state.version,HomeActionCodec.encode(action),change.description,state.updatedAt)
-            state=change.state
-        }
-        val source=PlaySessionRow.from(PlaySession(PlayAccessScope(HomeTestData.a,"chat-a","reward-source"),"奖励来源",AdventurePlayState(game),game.events.size+1L),100)
-        return base.copy(tables=base.tables.mapIndexed {i,rows->when(BackupSchema.tables[i].name) {
-            "home_world"->listOf(stored("home_world",home.changed(state)))
-            "home_events"->ledger.map {stored("home_events",it)}
-            "play_sessions"->rows+stored("play_sessions",source)
-            else->rows
-        }})
-    }
-    @Test fun rewardBackupRebindsSourcesWithoutMintingItems() {
-        val source=rewardFixture();BackupValidation.validate(source)
-        val decoded=BackupFormat.decrypt(BackupFormat.encrypt(source,password),password)
-        val restored=BackupRemap.create(decoded,mapOf("key-ref" to "reward-key"),2000000);BackupValidation.validate(restored)
-        val activity=restored.rows("play_sessions").single()
-        val commands=restored.rows("home_events").map(HomeBackup::command).filter {it.action() is HomeAction.AdventureReward}
-        assertEquals(2,commands.size)
-        commands.forEach {assertEquals(activity.text("id"),(it.action() as HomeAction.AdventureReward).sourceId)}
-        val state=HomeBackup.home(restored.rows("home_world").single()).value()
-        assertEquals(1,state.inventory[HomeItem.HARBOR_BADGE]);assertEquals(1,state.inventory[HomeItem.SEAGULL_PIN])
-    }
-    @Test fun sharedWorldBackupKeepsOneWorldAndRebindsEveryResidentAndEvent() {
-        val source=homeFixture();BackupValidation.validate(source)
-        val raw=BackupFormat.encode(source);assertEquals(37,ByteBuffer.wrap(raw).int);assertEquals(39,ByteBuffer.wrap(raw,4,4).int)
-        val decoded=BackupFormat.decrypt(BackupFormat.encrypt(source,password),password)
-        val restored=BackupRemap.create(decoded,mapOf("key-ref" to "restored"),2000000);BackupValidation.validate(restored)
-        assertEquals(1,restored.summary().homes)
-        val old=HomeBackup.home(source.rows("home_world").single()).value()
-        val home=HomeBackup.home(restored.rows("home_world").single()).value()
-        assertEquals(HomeScope(),home.scope);assertEquals(old.inventory,home.inventory);assertEquals(old.plots,home.plots)
-        assertEquals(old.player,home.player);assertEquals(old.life.coins,home.life.coins);assertEquals(old.userOutfit,home.userOutfit)
-        assertEquals(restored.rows("roles").map {it.text("id")}.toSet(),home.residents.keys)
-        assertTrue(home.residents.keys.none {it in old.residents})
-        assertEquals(setOf(HomeItem.APRON),home.residents.values.mapNotNull {it.outfit}.toSet())
-    }
-    @Test fun deletingAResidentKeepsReplayableHistoryWithoutRestoringThatRole() {
-        val (original,commands)=HomeTestData.garden()
-        val before=original.value();val leave=HomeAction.Leave(HomeTestData.a.roleId)
-        val change=before.apply(before.scope,before.version,before.updatedAt,leave)
-        val last=HomeCommandRow("resident-leaves",original.id,before.version,HomeActionCodec.encode(leave),change.description,before.updatedAt)
-        val records=listOf(stored("roles",RoleEntity("role-b","居民 B","陪伴角色",spaceId="space-b")),
-            stored("home_world",original.changed(change.state)))+(commands+last).map {stored("home_events",it)}
-        val snapshot=BackupSnapshot(before.updatedAt,BackupSchema.tables.map {table->records.filter {it.table==table}},false,emptyList())
-        BackupValidation.validate(snapshot)
-        val restored=BackupRemap.create(BackupFormat.decrypt(BackupFormat.encrypt(snapshot,password),password),emptyMap(),before.updatedAt)
+    @Test fun petSpaceRoundTripsAndRejectsInvalidSlotsOrTimes() {
+        val base = fixture(false)
+        val pet = row("pet_space", 1L, "小满", "SUN", 100L, 101L, 102L, 103L, "role-a")
+        val garden = row("pet_yard", 1L, YardCodec.encode(YardState().act(YardAction.Fish, 204L)))
+        val source = base.copy(tables = base.tables.mapIndexed { i, rows ->
+            when (BackupSchema.tables[i].name) {
+                "pet_space" -> listOf(pet)
+                "pet_yard" -> listOf(garden)
+                else -> rows
+            }
+        })
+        val bytes = BackupFormat.encode(source)
+        assertEquals(41, ByteBuffer.wrap(bytes).int)
+        assertEquals(45, ByteBuffer.wrap(bytes, 4, 4).int)
+        val restored = BackupRemap.create(BackupFormat.decode(bytes), mapOf("key-ref" to "new-key"), 500L)
         BackupValidation.validate(restored)
-        val row=HomeBackup.home(restored.rows("home_world").single())
-        val events=restored.rows("home_events").map(HomeBackup::command)
-        HomeStorageValidation.validate(row,events)
-        val departed=(events.last().action() as HomeAction.Leave).roleId
-        assertTrue(departed in HomeState.decode(row.initialJson).residents)
-        assertFalse(departed in row.value().residents)
-        assertEquals(setOf(restored.rows("roles").single().text("id")),row.value().residents.keys)
-        assertEquals(before.inventory,row.value().inventory);assertEquals(before.plots,row.value().plots)
+        assertEquals(1, restored.summary().pets)
+        assertEquals(1, restored.summary().yards)
+        val owner = restored.rows("roles").single { it.text("prompt") == "A 的人设" }.text("id")
+        assertNotEquals("role-a", owner)
+        assertEquals(pet.changing(mapOf("coOwnerId" to owner)), restored.rows("pet_space").single())
+        assertEquals(garden, restored.rows("pet_yard").single())
+        for (invalid in listOf(mapOf("slot" to 2L), mapOf("stateJson" to "{}"))) {
+            rejected("BACKUP_FORMAT") { BackupValidation.validate(change(source, "pet_yard", 0, invalid)) }
+        }
+        val old = BackupFormat.decode(encodeLegacy(source, BackupSchema.tablesV40, 40, 44))
+        BackupValidation.validate(old)
+        assertEquals(pet.changing(mapOf("coOwnerId" to null)), old.rows("pet_space").single())
+        assertTrue(old.rows("pet_yard").isEmpty())
+        for (invalid in listOf(mapOf("slot" to 2L), mapOf("breed" to "UNKNOWN"), mapOf("fedAt" to 99L),
+            mapOf("coOwnerId" to "missing-role"))) {
+            rejected("BACKUP_FORMAT") { BackupValidation.validate(change(source, "pet_space", 0, invalid)) }
+        }
     }
-    @Test fun sharedWorldBackupRejectsForgedStockAndMissingHistory() {
-        val s=homeFixture();val r=s.rows("home_world").single();val j=org.json.JSONObject(r.text("stateJson"))
-        j.getJSONObject("inventory").put("CARROT",500)
-        rejected("BACKUP_FORMAT"){BackupValidation.validate(change(s,"home_world",0,mapOf("stateJson" to j.toString())))}
-        rejected("BACKUP_FORMAT"){BackupValidation.validate(change(s,"home_events",0,mapOf("homeId" to "another-world")))}
-        rejected("BACKUP_FORMAT"){BackupValidation.validate(s.copy(tables=s.tables.mapIndexed {i,rows->if(BackupSchema.tables[i].name=="home_events")rows.drop(1)else rows}))}
+
+    @Test fun v39DiscardsWorldAndEventsWithoutParsingTheirJson() {
+        val source = fixture(false)
+        val tables = BackupSchema.tablesV39
+        val world = BackupRow(tables.single { it.name == "home_world" },
+            listOf("world", "retired", "retired", 1L, 100L, 101L))
+        val event = BackupRow(tables.single { it.name == "home_events" },
+            listOf("act", "world", 0L, "retired", "old", 101L))
+        val legacy = source.copy(tables = source.tables + listOf(listOf(world), listOf(event)))
+        val restored = BackupFormat.decode(encodeLegacy(legacy, tables, 39, 41))
+        BackupValidation.validate(restored)
+        assertTrue(restored.rows("pet_space").isEmpty())
+        assertEquals(source.rows("messages"), restored.rows("messages"))
+        assertFalse(BackupSchema.tables.any { it.name in setOf("home_world", "home_events") })
     }
+
     @Test fun legacyArchiveLoadsOtherDataWithoutTheUnpublishedHomeRuntime() {
         val source=fixture(false)
         val old=encodeLegacy(source,BackupSchema.tablesV31,31,33)
         val restored=BackupFormat.decode(old);BackupValidation.validate(restored)
-        assertTrue(restored.rows("home_world").isEmpty());assertTrue(restored.rows("home_events").isEmpty())
+        assertTrue(restored.rows("pet_space").isEmpty())
         assertEquals(source.rows("roles").map {it.values},restored.rows("roles").map {it.values})
     }
     @Test fun frozenOutfitsRemainValueSnapshotsWithoutAWorld() {
         val source=playFixture(journeys=true,outfits=true);BackupValidation.validate(source)
         val restored=BackupRemap.create(BackupFormat.decrypt(BackupFormat.encrypt(source,password),password),mapOf("key-ref" to "outfit-key"),2000000)
-        BackupValidation.validate(restored);assertTrue(restored.rows("home_world").isEmpty())
+        BackupValidation.validate(restored);assertTrue(restored.rows("pet_space").isEmpty())
         assertEquals(source.rows("play_sessions").map {it.text("stateJson")},restored.rows("play_sessions").map {it.text("stateJson")})
     }
     @Test fun actualV28NonemptyAdventureUpgradesWithoutInventingAWorld() {
         val source=playFixture(adventure=true);val upgraded=BackupFormat.decode(legacyPlay(BackupFormat.encode(source),28))
-        BackupValidation.validate(upgraded);assertTrue(upgraded.rows("home_world").isEmpty())
+        BackupValidation.validate(upgraded);assertTrue(upgraded.rows("pet_space").isEmpty())
         assertEquals(source.rows("play_sessions").map {it.values},upgraded.rows("play_sessions").map {it.values})
     }
     @Test fun encryptedPlayBackupPreservesStoriesDeckUsageAndRemapsEveryIdentityWithoutResuming() {
@@ -202,7 +177,7 @@ class BackupTest {
     }
     @Test fun v25JourneysRoundTripAndRemapWithNoPlaintextOrImplicitContinuation() {
         val source=playFixture(true);BackupValidation.validate(source)
-        val plain=BackupFormat.encode(source);assertEquals(37,ByteBuffer.wrap(plain).int)
+        val plain=BackupFormat.encode(source);assertEquals(41,ByteBuffer.wrap(plain).int)
         val previous=legacyPlay(plain,25)
         assertArrayEquals(plain,BackupFormat.encode(BackupFormat.decode(previous)))
         val encrypted=BackupFormat.encrypt(source,password)
@@ -234,7 +209,7 @@ class BackupTest {
     }
     @Test fun v26TableGamesPreserveSecretsAndRemapInterruptedRequestsWhileOlderHeadersRejectThem() {
         val source=playFixture(tables=true);BackupValidation.validate(source)
-        val raw=BackupFormat.encode(source);assertEquals(37,ByteBuffer.wrap(raw).int)
+        val raw=BackupFormat.encode(source);assertEquals(41,ByteBuffer.wrap(raw).int)
         val old=legacyPlay(raw,26)
         assertArrayEquals(raw,BackupFormat.encode(BackupFormat.decode(old)))
         val encrypted=BackupFormat.encrypt(source,password)
@@ -255,7 +230,7 @@ class BackupTest {
     }
     @Test fun v27XiangqiKeepsSidesMovesAndInterruptedRequestsAcrossTwentyAppendedRestores() {
         val source=playFixture(chess=true);BackupValidation.validate(source)
-        val raw=BackupFormat.encode(source);assertEquals(37,ByteBuffer.wrap(raw).int)
+        val raw=BackupFormat.encode(source);assertEquals(41,ByteBuffer.wrap(raw).int)
         val previous=legacyPlay(raw,27)
         assertArrayEquals(raw,BackupFormat.encode(BackupFormat.decode(previous)))
         val decoded=BackupFormat.decrypt(BackupFormat.encrypt(source,password),password)
@@ -277,7 +252,7 @@ class BackupTest {
     }
     @Test fun v28AdventurePreservesInventoryAndDialogueAcrossTwentyIndependentRestores() {
         val source=playFixture(adventure=true);BackupValidation.validate(source)
-        val raw=BackupFormat.encode(source);assertEquals(37,ByteBuffer.wrap(raw).int)
+        val raw=BackupFormat.encode(source);assertEquals(41,ByteBuffer.wrap(raw).int)
         val encrypted=BackupFormat.encrypt(source,password);assertFalse(encrypted.toString(Charsets.ISO_8859_1).contains("ADVENTURE-A"))
         val decoded=BackupFormat.decrypt(encrypted,password);val ids=mutableSetOf<String>()
         repeat(20){n->
@@ -513,6 +488,7 @@ class BackupTest {
     private val password="一起保存这些回忆🔒-long-password".toCharArray()
     private fun row(name:String,vararg values:Any?):BackupRow=BackupRow(BackupSchema.tables.single {it.name==name},values.toList()+when {
         name=="roles"->listOf("","",0L,"character")
+        name=="chats"->listOf("")
         name=="model_configs"->listOf(0L)
         name=="memory_entries"&&values.size==12->List(8){null}+listOf("always",null,null,null)
         name=="memory_entries"&&values.size==20->listOf("always",null,null,null)
@@ -691,11 +667,17 @@ class BackupTest {
         assertArrayEquals(bundle.archive(),restored.rows("toolpkg_packages")[0]["archive"] as ByteArray)
     }
     @Test fun tablesExactlyMatchExportedLegacyAndCurrentRoomSchemas() {
-      for((version,specs) in listOf(6 to BackupSchema.tablesV1,7 to BackupSchema.tablesV2,8 to BackupSchema.tablesV3,9 to BackupSchema.tablesV4,10 to BackupSchema.tablesV5,11 to BackupSchema.tablesV6,12 to BackupSchema.tablesV7,13 to BackupSchema.tablesV8,14 to BackupSchema.tablesV9,15 to BackupSchema.tablesV10,16 to BackupSchema.tablesV11,17 to BackupSchema.tablesV12,18 to BackupSchema.tablesV13,19 to BackupSchema.tablesV14,20 to BackupSchema.tablesV15,21 to BackupSchema.tablesV16,22 to BackupSchema.tablesV17,23 to BackupSchema.tablesV18,24 to BackupSchema.tablesV19,25 to BackupSchema.tablesV20,26 to BackupSchema.tablesV21,27 to BackupSchema.tablesV22,28 to BackupSchema.tablesV23,29 to BackupSchema.tablesV24,30 to BackupSchema.tablesV30,33 to BackupSchema.tablesV31,34 to BackupSchema.tablesV32,35 to BackupSchema.tablesV33,36 to BackupSchema.tablesV34,37 to BackupSchema.tablesV35,38 to BackupSchema.tablesV36,39 to BackupSchema.tables)) {
+      for((version,specs) in listOf(6 to BackupSchema.tablesV1,7 to BackupSchema.tablesV2,8 to BackupSchema.tablesV3,9 to BackupSchema.tablesV4,10 to BackupSchema.tablesV5,11 to BackupSchema.tablesV6,12 to BackupSchema.tablesV7,13 to BackupSchema.tablesV8,14 to BackupSchema.tablesV9,15 to BackupSchema.tablesV10,16 to BackupSchema.tablesV11,17 to BackupSchema.tablesV12,18 to BackupSchema.tablesV13,19 to BackupSchema.tablesV14,20 to BackupSchema.tablesV15,21 to BackupSchema.tablesV16,22 to BackupSchema.tablesV17,23 to BackupSchema.tablesV18,24 to BackupSchema.tablesV19,25 to BackupSchema.tablesV20,26 to BackupSchema.tablesV21,27 to BackupSchema.tablesV22,28 to BackupSchema.tablesV23,29 to BackupSchema.tablesV24,30 to BackupSchema.tablesV30,33 to BackupSchema.tablesV31,34 to BackupSchema.tablesV32,35 to BackupSchema.tablesV33,36 to BackupSchema.tablesV34,37 to BackupSchema.tablesV35,38 to BackupSchema.tablesV36,39 to BackupSchema.tablesV37,40 to BackupSchema.tablesV38,41 to BackupSchema.tablesV39,44 to BackupSchema.tablesV40,45 to BackupSchema.tables)) {
         val schema=org.json.JSONObject(Files.readAllBytes(Path.of(System.getProperty("companion.repo"),"app/schemas/com.ai.assistance.operit.data.db.AppDatabase/$version.json")).toString(Charsets.UTF_8))
         val entities=schema.getJSONObject("database").getJSONArray("entities")
-        assertEquals(specs.size,entities.length())
-        repeat(entities.length()){i->val entity=entities.getJSONObject(i);val table=specs.single {it.name==entity.getString("tableName")}
+        val localOnly = buildSet {
+            if (version >= 41) add("aiyu_imports")
+            if (version >= 42) add("personal_profile")
+        }
+        assertEquals(specs.size + localOnly.size, entities.length())
+        repeat(entities.length()){i->val entity=entities.getJSONObject(i)
+            if (entity.getString("tableName") in localOnly) return@repeat
+            val table=specs.single {it.name==entity.getString("tableName")}
             // The logical archive has always omitted the local quote presentation fields introduced in Room 31.
             val allFields=entity.getJSONArray("fields")
             val fields=org.json.JSONArray((0 until allFields.length()).map {allFields.getJSONObject(it)}.filter {
@@ -709,6 +691,70 @@ class BackupTest {
         }
       }
     }
+    @Test fun roleMomentsRestoreWithNewOwnershipAndKeepTheirCommentsAndLikes() {
+        val base = fixture(false)
+        val moment = row("role_moments", "post", "role-a", "space-a", "ROLE", "今天一起看星星", 1L, 123L)
+        val comment = row("role_moment_comments", "comment", "post", "晚安", 124L, null, null, null)
+        val source = base.copy(tables = base.tables.mapIndexed { index, rows ->
+            rows + listOf(moment, comment).filter { it.table == BackupSchema.tables[index] }
+        })
+        val decoded = BackupFormat.decode(BackupFormat.encode(source))
+        BackupValidation.validate(decoded)
+        val restored = BackupRemap.create(decoded, mapOf("key-ref" to "new-key-ref"), 2000)
+        BackupValidation.validate(restored)
+        val restoredMoment = restored.rows("role_moments").single()
+        val restoredComment = restored.rows("role_moment_comments").single()
+        val restoredRole = restored.rows("roles").single { it.text("prompt") == "A 的人设" }
+        assertEquals(restoredRole.text("id"), restoredMoment.text("roleId"))
+        assertEquals(restoredRole.text("spaceId"), restoredMoment.text("spaceId"))
+        assertNotEquals("post", restoredMoment.text("id"))
+        assertNotEquals("comment", restoredComment.text("id"))
+        assertEquals(restoredMoment.text("id"), restoredComment.text("momentId"))
+        assertEquals("ROLE", restoredMoment.text("author"))
+        assertEquals(1L, restoredMoment.number("liked"))
+        assertEquals("晚安", restoredComment.text("content"))
+        rejected("BACKUP_FORMAT") {
+            BackupValidation.validate(change(decoded, "role_moments", 0, mapOf("spaceId" to "space-b")))
+        }
+        rejected("BACKUP_FORMAT") {
+            BackupValidation.validate(change(decoded, "role_moment_comments", 0, mapOf("momentId" to "missing")))
+        }
+        val legacy = BackupFormat.decode(encodeLegacy(base, BackupSchema.tablesV37, 37, 39))
+        BackupValidation.validate(legacy)
+        assertTrue(legacy.rows("role_moments").isEmpty())
+        assertTrue(legacy.rows("role_moment_comments").isEmpty())
+        val previous = BackupFormat.decode(encodeLegacy(source, BackupSchema.tablesV38, 38, 40))
+        BackupValidation.validate(previous)
+        assertEquals("role-a", previous.rows("role_moment_participants").single().text("roleId"))
+        assertEquals(1L, previous.rows("role_moment_participants").single().number("visible"))
+        assertNull(previous.rows("role_moment_comments").single()["parentCommentId"])
+    }
+
+    @Test fun restoreRemapsVisibilityAndNestedCommentParentsTogether() {
+        val extra = listOf(
+            row("role_moments", "post", "role-a", "space-a", "USER", "周六去看花吗", 0L, 10L),
+            row("role_moment_participants", "post", "role-b", "space-b", 1L, 1L),
+            row("role_moment_comments", "reply", "post", "好", 12L, "role-b", "space-b", "root"),
+            row("role_moment_comments", "root", "post", "下午两点", 11L, null, null, null)
+        )
+        val base = fixture(false)
+        val snapshot = base.copy(tables = base.tables.mapIndexed { index, rows ->
+            rows + extra.filter { it.table == BackupSchema.tables[index] }
+        })
+        val decoded = BackupFormat.decode(BackupFormat.encode(snapshot))
+        BackupValidation.validate(decoded)
+        val restored = BackupRemap.create(decoded, mapOf("key-ref" to "new-key-ref"), 2000)
+        BackupValidation.validate(restored)
+        val participant = restored.rows("role_moment_participants").single()
+        val reply = restored.rows("role_moment_comments").single { it.text("content") == "好" }
+        val root = restored.rows("role_moment_comments").single { it.text("content") == "下午两点" }
+        assertEquals(participant.text("roleId"), reply.text("roleId"))
+        assertEquals(root.text("id"), reply.text("parentCommentId"))
+        rejected("BACKUP_FORMAT") {
+            BackupValidation.validate(change(decoded, "role_moment_comments", 1, mapOf("parentCommentId" to "reply")))
+        }
+    }
+
     @Test fun versionFourArchivePreservesRolesAndCurrentConnectionFields() {
         val old=BackupFormat.decode(encodeV4(fixture(false)));BackupValidation.validate(old)
         assertEquals("character",old.rows("roles").first().text("conversationMode"))

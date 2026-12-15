@@ -7,6 +7,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatBubblesTest {
+    @Test fun greetingPrecedesTiedImportedMessagesWithoutReorderingToolsOrImages() {
+        val events = mutableListOf(20L to "user", 20L to "tools:reply", 20L to "assistant", 10L to "generated")
+        ChatBubbles.orderTimeline(events, 10L to "opening")
+        assertEquals(listOf("opening", "generated", "user", "tools:reply", "assistant"), events.map { it.second })
+        assertEquals(listOf(10L, 10L, 20L, 20L, 20L), events.map { it.first })
+    }
+
+    @Test fun olderHistoryDoesNotPlaceTheGreetingAtTheEnd() {
+        val events = mutableListOf(12L to "user", 12L to "assistant")
+        ChatBubbles.orderTimeline(events, 90L to "opening")
+        assertEquals(listOf(12L to "opening", 12L to "user", 12L to "assistant"), events)
+        val empty = mutableListOf<Pair<Long,String>>()
+        ChatBubbles.orderTimeline(empty, 90L to "opening")
+        assertEquals(listOf(90L to "opening"), empty)
+    }
+
     @Test fun paragraphsBecomeMessagesWithoutSplittingSentences() {
         assertEquals(listOf("你回来啦 😀","今天怎么样？\n我想听听。","慢慢说。"),ChatBubbles.split("你回来啦 😀\n\n今天怎么样？\n我想听听。\n\n慢慢说。"))
         assertEquals(listOf("完整的一句。另一句也在同一段。"),ChatBubbles.split("完整的一句。另一句也在同一段。"))
@@ -46,12 +62,10 @@ class ChatBubblesTest {
         assertEquals("original",RequestContext.build(normal.scope(),normal,chat,emptyList(),"hello").first().content)
         assertFalse(shortPrompt.contains("wallpaper"))
     }
-    @Test fun homeSummaryIsAppendedOnlyWhenProvided() {
+    @Test fun privateMessagesExcludePetCare() {
         val role=RoleEntity("role","R","original",replyStyle="short")
         val chat=ChatEntity("chat",role.id,"config","title")
         val plain=RequestContext.build(role.scope(),role,chat,emptyList(),"hello").first().content
         assertFalse(plain.contains("家园信息"))
-        val withHome=RequestContext.build(role.scope(),role,chat,emptyList(),"hello",homeSummary="家园里有一只幼猫「团子」。").first().content
-        assertTrue(withHome.contains("家园信息"));assertTrue(withHome.contains("团子"))
     }
 }

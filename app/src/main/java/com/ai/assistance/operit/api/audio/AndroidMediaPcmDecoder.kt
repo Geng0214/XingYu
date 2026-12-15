@@ -34,12 +34,14 @@ internal object AndroidMediaPcmDecoder {
                     if(slot>=0) {
                         val buffer=decoder.getInputBuffer(slot)?:throw ChatFailure("MUSIC_FORMAT")
                         buffer.clear()
-                        if(extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED!=0)throw ChatFailure("MUSIC_FORMAT")
                         val count=extractor.readSampleData(buffer,0)
                         if(count<0) {
                             decoder.queueInputBuffer(slot,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);inputEnded=true
                         }else {
-                            val flags=if(extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME!=0)MediaCodec.BUFFER_FLAG_PARTIAL_FRAME else 0
+                            // The end-of-stream value (-1) also has the encrypted bit set.
+                            val sampleFlags=extractor.sampleFlags
+                            if(sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED!=0)throw ChatFailure("MUSIC_FORMAT")
+                            val flags=if(sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME!=0)MediaCodec.BUFFER_FLAG_PARTIAL_FRAME else 0
                             decoder.queueInputBuffer(slot,0,count,extractor.sampleTime,flags);extractor.advance()
                         }
                         progressed=true

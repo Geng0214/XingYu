@@ -13,7 +13,7 @@
 - Release 覆盖安装成功；原有角色“你好”和最近消息仍可见。家园首次进入出现“我”和该角色两个人物；Release 实际播种、浇水成功，种植状态在一次冷启动后保留。
 - `git diff --check`、新增文档的 Markdown 相对链接检查与设计 JSON 解析通过；交付文件哈希与 APK 检查记录一致。
 
-交付：[local-companion-0.39.0.apk](../../output/local-companion-0.39.0.apk)，包名 `cn.localfirst.companion`，版本0.39.0/code40，17,072,719字节。SHA-256：`2BA6907C10641099DDF423C1106370B951AB155FBD6E30344CE2A1A82FCD634C`。历史源码包与 `delivery.json` 未重新生成。
+交付：local-companion-0.39.0.apk（历史交付包未随仓库保留），包名 `cn.localfirst.companion`，版本0.39.0/code40，17,072,719字节。SHA-256：`2BA6907C10641099DDF423C1106370B951AB155FBD6E30344CE2A1A82FCD634C`。历史源码包与 `delivery.json` 未重新生成。
 
 ## 实际经营与角色操作
 

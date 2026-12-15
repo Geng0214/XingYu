@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -30,29 +31,84 @@ import com.ai.assistance.operit.data.model.*
 import java.time.*
 import java.time.format.DateTimeFormatter
 
+private enum class LifeSection(val title: String) {
+    TODAY("今天"), RECORDS("记录"), PLAY("一起玩")
+}
+
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun SchedulePage(state:CompanionState,vm:CompanionViewModel,onOpenChats:()->Unit,onManageRoles:()->Unit) {
-    var selectedRoleId by rememberSaveable {mutableStateOf(state.scope?.roleId.orEmpty())}
-    var selectedSpaceId by rememberSaveable {mutableStateOf(state.scope?.spaceId.orEmpty())}
-    LaunchedEffect(state.scope,state.roles) {
-        state.scope?.let {scope->state.roles.firstOrNull {it.scope()==scope}?.let {role->selectedRoleId=role.id;selectedSpaceId=role.spaceId}}
-        if(state.roles.none {it.id==selectedRoleId&&it.spaceId==selectedSpaceId}) {
-            state.roles.firstOrNull()?.let {role->selectedRoleId=role.id;selectedSpaceId=role.spaceId}
+@Composable
+internal fun ColumnScope.LifePage(
+    state: CompanionState, vm: CompanionViewModel, onOpenChats: () -> Unit,
+    onManageRoles: () -> Unit,
+    onActivities: (RoleEntity, String, CompanionActivityKind, String?) -> Unit
+) {
+    val role = state.roles.firstOrNull { it.scope() == state.scope }
+    var choosing by remember { mutableStateOf(false) }
+    var section by rememberSaveable { mutableStateOf(LifeSection.TODAY) }
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("生活", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (state.roles.isNotEmpty()) Box(Modifier.weight(2f), contentAlignment = Alignment.CenterEnd) {
+            TextButton(onClick = { choosing = true }, enabled = !state.working) {
+                Text(if (role == null) "选择伙伴" else role.name, Modifier.weight(1f, fill = false),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(Icons.Default.ExpandMore, "切换伙伴")
+            }
+            DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                state.roles.forEach { candidate ->
+                    DropdownMenuItem(text = { Text("${candidate.name} · ${candidate.id.take(8)}") }, onClick = {
+                        choosing = false
+                        if (candidate.scope() != state.scope) vm.selectRole(candidate.scope())
+                    })
+                }
+            }
         }
     }
-    val role=state.roles.firstOrNull {it.id==selectedRoleId&&it.spaceId==selectedSpaceId}?:state.roles.firstOrNull()
-    if(role==null) {
-        Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.spacedBy(14.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-            Spacer(Modifier.weight(1f))
-            Icon(Icons.Default.Event,null,Modifier.size(48.dp),tint=MaterialTheme.colorScheme.primary)
-            Text("先创建一个角色",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.SemiBold)
-            Text("每个角色的日程、待办和纪念日分别保存。创建角色后，就可以在这里管理安排。",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick=onManageRoles){Text("管理角色")}
-            TextButton(onClick=onOpenChats){Text("返回聊天")}
-            Spacer(Modifier.weight(1f))
+    if (role == null) {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            if (state.roles.isEmpty()) Button(onClick = onManageRoles) { Text("添加伙伴") }
+            else TextButton(onClick = { choosing = true }) { Text("选择一位伙伴查看生活记录") }
         }
-    } else {
-        PlannerDialog(role,state,vm,asPage=true,onSelectRole={selectedRoleId=it.id;selectedSpaceId=it.spaceId},onDismiss=onOpenChats)
+        return
+    }
+    TabRow(selectedTabIndex = section.ordinal) {
+        LifeSection.entries.forEach { page ->
+            Tab(selected = section == page, onClick = { section = page }, text = { Text(page.title) })
+        }
+    }
+    // 切换伙伴时销毁旧空间的编辑器、日记和活动选择，避免把上一位伙伴的记录带过来。
+    key(role.scope()) {
+        var diary by remember { mutableStateOf(false) }
+        if (diary) DiaryDialog(role, state, vm) { diary = false }
+        when (section) {
+            LifeSection.TODAY -> PlannerDialog(role, state, vm, asPage = true, onDismiss = onOpenChats)
+            LifeSection.RECORDS -> LifeRecords(state, vm, role, onDiary = { diary = true },
+                onOpenActivity = { owner, link -> onActivities(owner, link.chatId, link.kind, link.id) },
+                onOpenActivities = { owner, id -> onActivities(owner, id, CompanionActivityKind.HUB, null) })
+            LifeSection.PLAY -> {
+                val chat = state.inbox.firstOrNull { it.roleId == role.id && it.spaceId == role.spaceId }
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (chat == null) {
+                        Text("先和${role.name}开始私聊，再一起阅读、听歌或玩游戏。")
+                        Button(onClick = onOpenChats) { Text("去聊天") }
+                    } else {
+                        listOf(
+                            CompanionActivityKind.HUB to "共同活动与共读",
+                            CompanionActivityKind.PLAY to "约会、旅程与小游戏",
+                            CompanionActivityKind.AUDIO to "一起听歌",
+                            CompanionActivityKind.VIDEO to "一起看视频",
+                            CompanionActivityKind.BILIBILI to "一起看 B 站"
+                        ).forEach { (kind, title) ->
+                            OutlinedButton(onClick = { onActivities(role, chat.chatId, kind, null) },
+                                enabled = !state.working, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                Text(title)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -62,7 +118,6 @@ import java.time.format.DateTimeFormatter
     vm:CompanionViewModel,
     initialEntryId:String?=null,
     asPage:Boolean=false,
-    onSelectRole:(RoleEntity)->Unit={},
     onDismiss:()->Unit
 ) {
     val scope=role.scope();val data by remember(scope){vm.planner(scope)}.collectAsStateWithLifecycle<PlannerData?>(null)
@@ -91,7 +146,6 @@ import java.time.format.DateTimeFormatter
     var focusedEntry by remember(scope,initialEntryId){mutableStateOf<PlannerEntry?>(null)}
     var initialEntryHandled by remember(scope,initialEntryId){mutableStateOf(initialEntryId==null)}
     var initialEntryUnavailable by remember(scope,initialEntryId){mutableStateOf(false)}
-    var roleMenuExpanded by remember {mutableStateOf(false)}
     LaunchedEffect(initialEntryId,data?.entries) {
         if(!initialEntryHandled&&initialEntryId!=null&&data!=null) {
             focusedEntry=data?.entries?.firstOrNull {it.id==initialEntryId}
@@ -100,32 +154,28 @@ import java.time.format.DateTimeFormatter
         }
     }
     val plannerContent:@Composable ()->Unit={
-        Surface(Modifier.fillMaxSize()) {Column(if(asPage)Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
+        Surface(Modifier.fillMaxSize(),color=if(asPage&&LocalCompanionGlass.current) Color.Transparent else MaterialTheme.colorScheme.background) {Column(if(asPage)Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            if (!asPage) Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(enabled=!state.working,onClick=onDismiss){Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回")}
                 Column(Modifier.weight(1f)) {
-                    Text(if(asPage)"日程" else "日程与记录",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
-                    if(asPage&&state.roles.size>1) {
-                        Box {
-                            TextButton(onClick={roleMenuExpanded=true},modifier=Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=0.dp,vertical=0.dp)) {
-                                Text(role.name,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
-                                Icon(Icons.Default.ExpandMore,null,Modifier.size(18.dp))
-                            }
-                            DropdownMenu(expanded=roleMenuExpanded,onDismissRequest={roleMenuExpanded=false}) {
-                                state.roles.forEach {candidate->DropdownMenuItem(
-                                    text={Text(candidate.name,maxLines=1,overflow=TextOverflow.Ellipsis)},
-                                    onClick={roleMenuExpanded=false;onSelectRole(candidate)}
-                                )}
-                            }
-                        }
-                    } else Text(role.name,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text("日程与记录",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                    Text(role.name,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
                 IconButton(onClick={informationOpen=true},enabled=data!=null&&data?.error==null){Icon(Icons.Default.Info,"分享与提醒")}
             }
             state.plannerError?.let {Text(it,Modifier.padding(horizontal=24.dp,vertical=6.dp),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
-            ScrollableTabRow(selectedTabIndex=tab,edgePadding=16.dp,containerColor=MaterialTheme.colorScheme.surface) {
-                listOf("日程","待办","纪念日","经期").forEachIndexed {index,label->
-                    Tab(selected=tab==index,onClick={tab=index;listView=index==1},text={Text(label)})
+            // 宽屏用固定等宽 TabRow，下划线贯穿整行不再像被截断；窄屏与 130%+ 字号维持可滚动。
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    val tabs=listOf("日程","待办","纪念日","经期")
+                    if(maxWidth>=600.dp&&LocalDensity.current.fontScale<=1.3f)TabRow(selectedTabIndex=tab,containerColor=MaterialTheme.colorScheme.surface) {
+                        tabs.forEachIndexed {index,label->Tab(selected=tab==index,onClick={tab=index;listView=index==1},text={Text(label)})}
+                    } else ScrollableTabRow(selectedTabIndex=tab,edgePadding=16.dp,containerColor=MaterialTheme.colorScheme.surface) {
+                        tabs.forEachIndexed {index,label->Tab(selected=tab==index,onClick={tab=index;listView=index==1},text={Text(label)})}
+                    }
+                }
+                if (asPage) IconButton(onClick={informationOpen=true},enabled=data!=null&&data?.error==null) {
+                    Icon(Icons.Default.Info,"分享与提醒")
                 }
             }
             val loaded=data

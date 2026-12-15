@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>日程看板</title>
+<link rel="stylesheet" href="../kit.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+    <p class="brand"><span class="brand-mark" aria-hidden="true"></span>日程看板</p>
+    <button class="icon-btn" id="theme" type="button"></button>
+</header>
+
+<main class="app">
+    <section class="hero">
+        <h1 class="hero-title" id="hero-title" data-enter>今天的安排</h1>
+        <p class="hero-lede" id="hero-lede" data-enter></p>
+        <div class="hero-actions" data-enter>
+            <button class="pill" type="button" data-open="chat">回到对话</button>
+            <button class="pill pill-ghost" type="button" data-open="planner">打开日程</button>
+        </div>
+    </section>
+
+    <section class="section" data-reveal aria-labelledby="board-title">
+        <div class="section-head">
+            <h2 class="section-title" id="board-title">看板<span class="section-count" id="board-count"></span></h2>
+        </div>
+        <div class="notice" id="overdue" hidden>
+            <p class="notice-text" id="overdue-text"></p>
+            <button class="section-link" type="button" data-open="planner">去处理</button>
+        </div>
+        <div class="board" id="board"></div>
+    </section>
+
+    <section class="section" data-reveal aria-labelledby="messages-title">
+        <div class="section-head">
+            <h2 class="section-title" id="messages-title">最近消息<span class="section-count" id="messages-count"></span></h2>
+            <button class="section-link" type="button" data-open="chat">回到对话</button>
+        </div>
+        <div class="panel" id="messages"></div>
+    </section>
+
+    <p class="foot">本页只读取本机数据，不联网。</p>
+</main>
+
+<p class="status" id="status" role="status" aria-live="polite"></p>
+<script src="../kit.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

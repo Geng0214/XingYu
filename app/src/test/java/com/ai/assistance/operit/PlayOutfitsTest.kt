@@ -12,7 +12,7 @@ class PlayOutfitsTest {
     private val config=ModelConfigData("cfg","连接","openai","https://example.invalid/v1/chat/completions","model",60,"ref")
     private val chat=ChatEntity("chat",role.id,config.id,"会话")
     private val scope=PlayAccessScope(role.scope(),chat.id,"play")
-    private val clothes=PlayOutfits(HomeItem.SUN_HAT,HomeItem.APRON)
+    private val clothes=PlayOutfits(StoryOutfit.SUN_HAT,StoryOutfit.APRON)
     private fun reject(block:()->Unit){try{block();fail("Expected rejection")}catch(_:IllegalArgumentException){}catch(_:ChatFailure){}}
     private fun journey(mode:JourneyKind)=JourneyState.start(mode,"雨后散步","我","伙伴",listOf(JourneyPlace("公园","树荫"),JourneyPlace("海边","海风")))
     private fun ready(outfits:PlayOutfits=clothes)=DateStoryState.start("公园","散步").withOutfits(outfits).apply(PlayAction.Narrate(PlaySide.USER,"出发吧"))
@@ -43,16 +43,6 @@ class PlayOutfitsTest {
         assertNull(journey(JourneyKind.CITY).withOutfits(clothes).restart().outfits)
         reject {ready().withOutfits(PlayOutfits(null,null))}
     }
-    @Test fun sharedWorldClothesAreCapturedForTheRequestedResident() {
-        val home=HomeState.create("PRIVATE-HOME-NAME",0,listOf(role.scope(),RoleAccessScope("other","other-space")))
-        repeat(50) {
-            assertEquals(PlayOutfits(null,null),PlayOutfits.capture(role.scope(),home))
-            reject {PlayOutfits.capture(RoleAccessScope(role.id,"different-space"),home)}
-        }
-        val encoded=PlayOutfits.capture(role.scope(),home).encode().toString()
-        listOf("private-home","PRIVATE-HOME-NAME","CARROT_SEED","space").forEach {assertFalse(encoded.contains(it))}
-        assertEquals(PlayOutfits(null,null),PlayOutfits.capture(role.scope(),null))
-    }
     @Test fun twentyFrozenRequestsRejectChangedClothesAndKeepTheirOriginalPayload() {
         repeat(20) {i->
             val session=PlaySession(scope,"约会",ready())
@@ -79,19 +69,7 @@ class PlayOutfitsTest {
         reject {PlayStorageValidation.validate(row.copy(stateJson=row.stateJson.replace("SUN_HAT","GARDEN_SUIT")),listOf(q))}
         reject {PlayStorageValidation.validate(row,listOf(q.copy(contextJson=q.contextJson.replace("太阳帽","田园服"))))}
     }
-    @Test fun actualGardenClothesAreCapturedOnceAndLaterUnequipOnlyChangesNewSnapshots() {
-        val (row,commands)=HomeTestData.garden();HomeStorageValidation.validate(row,commands)
-        val original=row.value();val saved=PlayOutfits.capture(HomeTestData.a,original)
-        assertEquals(clothes,saved)
-        val undressedUser=original.apply(original.scope,original.version,original.updatedAt,HomeAction.Wear(HomeWearer.USER,null)).state
-        val undressedBoth=undressedUser.apply(undressedUser.scope,undressedUser.version,undressedUser.updatedAt,HomeAction.Wear(HomeWearer.ROLE,null,HomeTestData.a.roleId)).state
-        assertEquals(PlayOutfits(null,null),PlayOutfits.capture(HomeTestData.a,undressedBoth))
-        assertEquals(clothes,saved)
-        val encoded=DateStoryState.start("公园","约会").withOutfits(saved).encode()
-        for(secret in listOf(original.scope.homeId,HomeTestData.a.roleId,original.name,"CARROT_SOUP"))assertFalse(encoded.contains(secret))
-    }
     @Test fun malformedClothingAndVersionSpoofingCannotBecomeStates() {
-        reject {PlayOutfits(HomeItem.CARROT,null)}
         val text=ready().encode()
         for(bad in listOf(text.replace("SUN_HAT","CARROT"),text.replace("SUN_HAT","https://example.invalid"),
             text.replace("\"schemaVersion\":6","\"schemaVersion\":1"),text.replace("\"user\":\"SUN_HAT\"","\"user\":7"),

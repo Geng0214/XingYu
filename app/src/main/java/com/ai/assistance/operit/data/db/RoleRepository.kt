@@ -4,7 +4,7 @@ import androidx.room.withTransaction
 import com.ai.assistance.operit.data.model.*
 import java.util.UUID
 
-class RoleRepository(private val db: AppDatabase,private val homeClock:()->Long={System.currentTimeMillis()}) {
+class RoleRepository(private val db: AppDatabase) {
     suspend fun requireRole(scope: RoleAccessScope): RoleEntity {
         val role = db.dao().role(scope.roleId) ?: throw ChatFailure("ACCESS")
         if(role.spaceId!=scope.spaceId) throw ChatFailure("ACCESS")
@@ -13,15 +13,41 @@ class RoleRepository(private val db: AppDatabase,private val homeClock:()->Long=
     suspend fun requireChat(scope: RoleAccessScope, id: String): ChatEntity =
         db.dao().chat(scope.roleId,scope.spaceId,id) ?: throw ChatFailure("ACCESS")
 
-    suspend fun createChat(scope: RoleAccessScope, configId: String): ChatEntity = db.withTransaction {
+    suspend fun createChat(scope: RoleAccessScope, configId: String, createdAt: Long = System.currentTimeMillis()): ChatEntity = db.withTransaction {
+        require(createdAt >= 0)
         val role=requireRole(scope)
         // A contact owns one private thread; reopening it must not create another inbox row.
         db.dao().privateChat(scope.roleId,scope.spaceId)?.let { return@withTransaction it }
         requireNotNull(db.dao().config(configId))
-        val chat=ChatEntity(UUID.randomUUID().toString(),role.id,configId,"与${role.name}的对话",openingMessage=if(role.isRaw())""else role.openingMessage)
+        val chat=ChatEntity(UUID.randomUUID().toString(),role.id,configId,"与${role.name}的对话",createdAt=createdAt,openingMessage=if(role.isRaw())""else role.openingMessage)
         db.dao().insertChat(chat)
         chat
     }
+
+    suspend fun chatOpenings(scope: RoleAccessScope, chatId: String): List<String> = db.withTransaction {
+        val role = requireRole(scope)
+        val chat = requireChat(scope, chatId)
+        if (role.isRaw() || db.dao().hasChatMessages(scope.roleId, scope.spaceId, chatId)) return@withTransaction emptyList()
+        cardOpenings(role, chat)
+    }
+
+    suspend fun chooseChatOpening(scope: RoleAccessScope, chatId: String, expected: String, opening: String): Unit = db.withTransaction {
+        val role = requireRole(scope)
+        val chat = requireChat(scope, chatId)
+        // Check history in the same transaction as the write so the first send and the selector agree.
+        if (db.dao().hasChatMessages(scope.roleId, scope.spaceId, chatId)) throw ChatFailure("CHAT_OPENING_LOCKED")
+        if (role.isRaw() || chat.openingMessage != expected || opening !in cardOpenings(role, chat)) throw ChatFailure("CHAT_OPENING_CHANGED")
+        if (db.dao().setChatOpening(scope.roleId, scope.spaceId, chatId, opening) != 1) throw ChatFailure("ACCESS")
+    }
+
+    private suspend fun cardOpenings(role: RoleEntity, chat: ChatEntity): List<String> {
+        val card = db.roleCards().read(role.id, role.spaceId) ?: return emptyList()
+        val decoded = CharacterCards.read(card.rawJson.toByteArray(Charsets.UTF_8))
+        if (decoded !is CharacterCardResult.Success) throw ChatFailure("CHAT_OPENING_CHANGED")
+        if (decoded.card.alternateGreetings.isEmpty()) return emptyList()
+        return (listOf(chat.openingMessage, role.openingMessage) + decoded.card.alternateGreetings).distinct()
+    }
+
     suspend fun saveRole(scope: RoleAccessScope?, name: String, prompt: String, opening: String, configId: String?, replyStyle: String?=null): RoleEntity = db.withTransaction {
         require(name.isNotBlank() && name.length<=40 && prompt.isNotBlank() && prompt.length<=8000 && opening.length<=8000)
         if(configId!=null) requireNotNull(db.dao().config(configId))
@@ -30,7 +56,6 @@ class RoleRepository(private val db: AppDatabase,private val homeClock:()->Long=
         if(replyStyle!=null)require(replyStyle in setOf("short","paragraph"))
         val saved=if(replyStyle==null)role else role.copy(replyStyle=replyStyle)
         db.dao().saveRole(saved)
-        HomeRepository(db,homeClock).join(saved.scope())
         saved
     }
     /** 角色与角色卡世界书在同一事务写入，失败时不会留下半个角色。 */
@@ -47,7 +72,6 @@ class RoleRepository(private val db: AppDatabase,private val homeClock:()->Long=
         }
         // 无损保存原始卡数据；拍平 prompt 保持既有运行时接口，导出与 V3 字段以这张表为准。
         db.roleCards().save(RoleCardMeta(role.id,role.spaceId,card.spec,card.rawJson,1L,System.currentTimeMillis()))
-        HomeRepository(db,homeClock).join(role.scope())
         role
     }
     /** 酒馆 jsonl 导入：只进空会话；同一毫秒的时间戳会按随机 id 排序，逐行钳成严格递增以保持记录顺序。 */
@@ -79,13 +103,13 @@ class RoleRepository(private val db: AppDatabase,private val homeClock:()->Long=
         ChatLogs.serialize(ChatLogFile(role.selfName(), role.name, messages), chat.createdAt)
     }
 
-    suspend fun copyRole(scope: RoleAccessScope): RoleEntity = db.withTransaction {        val role=requireRole(scope)
+    suspend fun copyRole(scope: RoleAccessScope): RoleEntity = db.withTransaction {
+        val role=requireRole(scope)
         val copy=RoleEntity(UUID.randomUUID().toString(),role.name,role.prompt,openingMessage=role.openingMessage,defaultConfigId=role.defaultConfigId,replyStyle=role.replyStyle,conversationMode=role.conversationMode)
         db.dao().saveRole(copy)
         db.roleCards().read(scope.roleId,scope.spaceId)?.let {db.roleCards().save(it.copy(roleId=copy.id,spaceId=copy.spaceId,version=it.version+1,importedAt=System.currentTimeMillis()))}
         db.regex().read(scope.roleId,scope.spaceId).forEach {db.regex().save(it.copy(id=UUID.randomUUID().toString(),roleId=copy.id,spaceId=copy.spaceId,version=it.version+1))}
         db.preset().read(scope.roleId,scope.spaceId).forEach {db.preset().save(it.copy(id=UUID.randomUUID().toString(),roleId=copy.id,spaceId=copy.spaceId,version=it.version+1))}
-        HomeRepository(db,homeClock).join(copy.scope())
         copy
     }
     suspend fun savePersona(scope:RoleAccessScope,expectedVersion:Long,name:String,description:String,enabled:Boolean):RoleEntity=db.withTransaction {
@@ -123,7 +147,6 @@ class RoleRepository(private val db: AppDatabase,private val homeClock:()->Long=
     }
     suspend fun deleteRole(scope: RoleAccessScope) = db.withTransaction {
         requireRole(scope)
-        HomeRepository(db,homeClock).leave(scope)
         GroupRepository(db).removeRole(scope)
         db.proactive().deleteRoleSetting(scope.roleId,scope.spaceId)
         db.proactive().deleteRoleRequests(scope.roleId,scope.spaceId)
@@ -219,6 +242,7 @@ class RoleRepository(private val db: AppDatabase,private val homeClock:()->Long=
         if(selected.size!=ids.size||selected.any {it.state in setOf(MessageState.QUEUED,MessageState.WAITING,MessageState.GENERATING)})throw ChatFailure("ACCESS")
         // Detach approved memory provenance before deleting its source message, so memory records never point at missing chat data.
         val detached=db.memories().detachSourcesForMessages(scope.roleId,scope.spaceId,chatId,ids,System.currentTimeMillis().coerceAtLeast(0))
+        com.ai.assistance.operit.api.chat.PrivateChatContexts(db).removeSources(scope, chatId, ids)
         if(db.dao().deleteSelectedMessages(scope.roleId,scope.spaceId,chatId,ids)!=ids.size)throw ChatFailure("ACCESS")
         detached
     }

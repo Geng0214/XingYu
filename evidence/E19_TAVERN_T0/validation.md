@@ -6,7 +6,7 @@
 
 1. 通读聊天核六处源码：`CharacterCard.kt`（89 行）、`Worldbook.kt`（65 行）、`RoleRepository.importCharacterCard`、`RequestContext.resolve`、`ChatCoordinator.start/preparePayload`、`CompanionViewModel.readTemplate/importCharacterCard`。
 2. 拉取 [character-card-spec-v3](https://github.com/kwaroran/character-card-spec-v3)（MIT）的 `SPEC_V3.md` 字段定义，与 V2 事实格式逐字段对照。
-3. 产出[字段矩阵与差距清单](field-matrix.md)与三件自写测试素材（[fixtures/](sample-card-v2.json)）。
+3. 产出[字段矩阵与差距清单](field-matrix.md)与三件自写测试素材（[fixtures/](fixtures/)）。
 
 ## 结论
 

@@ -8,13 +8,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class MessageExportFormat(val id:String,val label:String,val mimeType:String,val extension:String) {
-    TEXT("text","TXT","text/plain","txt"),
-    MARKDOWN("markdown","Markdown","text/markdown","md");
-
-    companion object {
-        fun fromId(id:String)=entries.singleOrNull {it.id==id}?:throw ChatFailure("EXPORT_FORMAT")
-    }
+enum class MessageExportFormat(val label:String,val mimeType:String,val extension:String) {
+    TEXT("TXT","text/plain","txt"),
+    MARKDOWN("Markdown","text/markdown","md")
 }
 
 data class MessageExportPreview(

@@ -22,11 +22,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.data.db.GroupInboxRow
-import com.ai.assistance.operit.data.db.GroupRequestRow
 import com.ai.assistance.operit.data.model.*
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -62,7 +62,7 @@ import com.ai.assistance.operit.data.model.*
 
 @Composable private fun GroupDeleteDialog(definition:GroupDefinition,working:Boolean,onDismiss:()->Unit,onConfirm:()->Unit) {
     AlertDialog(onDismissRequest={if(!working)onDismiss()},title={Text("删除“${definition.room.title}”？")},
-        text={Text("将停止本群生成，并永久删除本群所有消息，无法撤销。角色、私聊、家园及共享模型连接会保留。")},
+        text={Text("将停止本群生成，并永久删除本群所有消息，无法撤销。角色、私聊及共享模型服务会保留。")},
         confirmButton={TextButton(enabled=!working,onClick=onConfirm){Text(if(working)"正在删除…"else"删除群聊",color=MaterialTheme.colorScheme.error)}},
         dismissButton={TextButton(enabled=!working,onClick=onDismiss){Text("取消")}})
 }
@@ -85,7 +85,7 @@ import com.ai.assistance.operit.data.model.*
             item {OutlinedTextField(userName,{if(it.length<=40&&it.none(Char::isISOControl))vm.updateGroupEditor {e->e.copy(userName=it)}},Modifier.fillMaxWidth(),label={Text("你在群里的称呼")},singleLine=true,enabled=!state.working)}
             item {Text("选择 2–8 位角色 · 已选 ${selected.size}",style=MaterialTheme.typography.titleMedium)}
             if(state.roles.size<2)item {Text("请先通过聊天页右上角的“+”添加至少两位角色。",color=MaterialTheme.colorScheme.error)}
-            if(state.configs.isEmpty())item {Text("请先在设置中添加模型连接，再为每位成员选择模型。",color=MaterialTheme.colorScheme.error)}
+            if(state.configs.isEmpty())item {Text("请在聊天首页向右滑添加模型服务，再为每位成员选择模型。",color=MaterialTheme.colorScheme.error)}
             items(state.roles,key={it.id}) {role->
                 val checked=selected.containsKey(role.scope())
                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -157,7 +157,8 @@ import com.ai.assistance.operit.data.model.*
     val dragged by scroll.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(dragged,scroll.canScrollForward){if(!scroll.canScrollForward)following=true else if(dragged)following=false}
     LaunchedEffect(timeline.messages.lastOrNull(),following){if(following&&timeline.messages.isNotEmpty()){withFrameNanos {};scroll.scrollToItem(timeline.messages.size)}}
-    Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+    // 玻璃外观下聊天区直接露出整屏背景图，所以这里不再铺底色。
+    Box(Modifier.weight(1f).fillMaxWidth().background(if(LocalCompanionGlass.current) Color.Transparent else MaterialTheme.colorScheme.background)) {
         if(timeline.messages.isEmpty())Column(Modifier.align(Alignment.Center).padding(32.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Icon(Icons.Default.Groups,null,Modifier.size(48.dp),tint=MaterialTheme.colorScheme.primary)
             Text("大家都在这里",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(top=16.dp,bottom=8.dp))

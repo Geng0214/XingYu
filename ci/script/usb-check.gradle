@@ -1,0 +1,11 @@
+// USB 验收使用独立应用 ID，避免测试进程打开正式版或日常调试版的私有数据库。
+gradle.beforeProject { project ->
+    if (project.path == ":app") {
+        project.pluginManager.withPlugin("com.android.application") {
+            project.extensions.getByName("androidComponents").finalizeDsl { android ->
+                android.buildTypes.getByName("debug").applicationIdSuffix = ".usbcheck"
+                android.sourceSets.getByName("androidTest").java.srcDir(project.rootProject.file("ci/usbcheck"))
+            }
+        }
+    }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 由发布方填写。留空时显示待提供状态，不发起网络请求。 -->
+    <string name="xingyu_release_notes" translatable="false"></string>
+    <string name="xingyu_update_endpoint" translatable="false"></string>
+    <string name="xingyu_development_team" translatable="false"></string>
+    <string name="xingyu_acknowledgements" translatable="false"></string>
+    <string name="xingyu_contact" translatable="false"></string>
+    <string name="xingyu_user_agreement" translatable="false"></string>
+</resources>

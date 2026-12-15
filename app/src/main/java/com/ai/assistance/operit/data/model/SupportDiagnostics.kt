@@ -1,16 +1,6 @@
 package com.ai.assistance.operit.data.model
 
-data class OnboardingProgress(val configs:Int,val roles:Int,val chats:Int,val completedReplies:Int) {
-    init {require(configs>=0&&roles>=0&&chats>=0&&completedReplies>=0)}
-    val configured get()=configs>0
-    val roleReady get()=roles>0
-    val conversationReady get()=chats>0
-    val firstReplyReady get()=completedReplies>0
-    val done get()=configured&&roleReady&&conversationReady&&firstReplyReady
-    val completedSteps get()=listOf(configured,roleReady,conversationReady,firstReplyReady).count {it}
-}
-
-enum class RecoveryRoute { CONNECTIONS, HELP }
+enum class RecoveryRoute { CONNECTIONS, DIAGNOSTIC }
 
 data class DiagnosticReport(val createdAt:Long,val errorCode:String,val category:String,val appVersion:String,val androidApi:Int,
     val databaseSchema:Int,val configs:Int,val roles:Int,val conversations:Int,val activeRequest:Boolean,val providerKinds:List<String>) {
@@ -32,7 +22,7 @@ object SupportDiagnostics {
     private val connectionCodes=setOf("AUTH","CREDENTIAL","REDIRECT","REQUEST","EMPTY","PROTOCOL")
     private val networkCodes=setOf("NETWORK","TIMEOUT","RATE_LIMIT","SERVER","TRUNCATED")
     private val storageCodes=setOf("STORAGE","ACCESS","INTERRUPTED")
-    fun route(code:String)=if(normalize(code) in connectionCodes)RecoveryRoute.CONNECTIONS else RecoveryRoute.HELP
+    fun route(code:String)=if(normalize(code) in connectionCodes)RecoveryRoute.CONNECTIONS else RecoveryRoute.DIAGNOSTIC
     fun create(code:String,createdAt:Long,appVersion:String,androidApi:Int,configs:Int,roles:Int,conversations:Int,
         activeRequest:Boolean,providers:List<String>):DiagnosticReport {
         val safe=normalize(code)

@@ -31,7 +31,8 @@ import java.util.Date
 
 @Composable private fun MemorySurface(title:String,subtitle:String,onBack:()->Unit,error:String?=null,content:@Composable ColumnScope.()->Unit) {
     Dialog(onDismissRequest=onBack,properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(Modifier.fillMaxSize()) {
+        // 独立窗口的页面必须不透明，否则会透出主界面的背景图。
+        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
             Column(Modifier.statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
                     IconButton(onClick=onBack){Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回")}
@@ -53,9 +54,23 @@ import java.util.Date
     var creating by remember(scope){mutableStateOf(false)}
     var editing by remember(scope){mutableStateOf<MemoryEntry?>(null)}
     var deleting by remember(scope){mutableStateOf<MemoryEntry?>(null)}
+    var query by remember(scope) { mutableStateOf("") }
+    var newest by remember(scope) { mutableStateOf(true) }
+    var pinnedOnly by remember(scope) { mutableStateOf(false) }
+    var selecting by remember(scope) { mutableStateOf(false) }
+    var selected by remember(scope, query, pinnedOnly, data?.entries) { mutableStateOf(emptySet<String>()) }
+    var deletingSelection by remember(scope) { mutableStateOf(emptyList<MemoryEntry>()) }
     var preview by remember(scope){mutableStateOf(false)}
     MemorySurface("长期记忆",role.name,{if(!state.working)onDismiss()},state.memoryError) {
         val loaded=data
+        val now = System.currentTimeMillis()
+        val visible = remember(loaded, query, pinnedOnly, newest) {
+            loaded?.entries?.filter { entry ->
+                (!pinnedOnly || entry.priority == 100) && listOf(entry.title, entry.content, Memories.label(entry.kind))
+                    .any { it.contains(query.trim(), ignoreCase = true) }
+            }?.sortedWith(compareByDescending<MemoryEntry> { it.priority == 100 }
+                .thenBy { if (newest) -it.createdAt else it.createdAt }.thenBy { it.id })
+        }
         when {
             loaded==null->Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){CircularProgressIndicator()}
             loaded.error!=null->Text(loaded.error,Modifier.padding(24.dp),color=MaterialTheme.colorScheme.error)
@@ -78,30 +93,64 @@ import java.util.Date
                 item {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                         Text("已保存的记忆",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-                        Text("${loaded.entries.count {it.forgottenAt==null}} 条在用 · ${loaded.entries.size}/${Memories.MAX_ENTRIES}",style=MaterialTheme.typography.labelLarge)
+                        Text("${loaded.entries.count { it.availableForRecall(now) }} 条可用 · ${loaded.entries.size}/${Memories.MAX_ENTRIES}",style=MaterialTheme.typography.labelLarge)
                     }
                     Text("每条只属于当前角色空间，编辑和删除只影响之后的发送与重试。",style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(top=6.dp))
+                }
+                item {
+                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("搜索标题、正文或分类") }, singleLine = true)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = pinnedOnly, onClick = { pinnedOnly = !pinnedOnly }, label = { Text("只看置顶") })
+                        TextButton(onClick = { newest = !newest }) { Text(if (newest) "最新在前" else "最早在前") }
+                        TextButton(onClick = { selecting = !selecting; selected = emptySet() }) { Text(if (selecting) "结束多选" else "多选") }
+                    }
+                    if (selecting) FlowRow {
+                        val ids = requireNotNull(visible).map { it.id }.toSet()
+                        TextButton(onClick = { selected = ids }) { Text("全选") }
+                        TextButton(onClick = { selected = ids - selected }) { Text("反选") }
+                        TextButton(enabled = selected.isNotEmpty() && !state.working, onClick = {
+                            deletingSelection = visible.filter { it.id in selected }
+                        }) { Text("删除所选（${selected.size}）", color = MaterialTheme.colorScheme.error) }
+                    }
                 }
                 if(loaded.entries.isEmpty())item {
                     Text("还没有长期记忆。可以先记录一个偏好、现实经历、当前计划或明确的虚构剧情。",Modifier.padding(vertical=18.dp))
                 }
-                items(loaded.entries,key={it.id}) {entry->
-                    val now=System.currentTimeMillis()
+                if(loaded.entries.isNotEmpty() && requireNotNull(visible).isEmpty()) item { Text("没有符合条件的记忆。") }
+                items(requireNotNull(visible),key={it.id}) {entry->
                     val expired=entry.expiresAt?.let {it<=now}==true
                     Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.55f)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment=Alignment.Top) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(Memories.label(entry.kind),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+                                    Text((if (entry.priority == 100) "置顶 · " else "") + Memories.label(entry.kind),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
                                     Text(entry.title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                    Text("优先级 ${entry.priority} · ${if(entry.recallMode=="always")"始终带入" else "按内容检索"} · "+when {entry.forgottenAt!=null->"已暂时忘记";expired->"已过期";entry.source=="manual"->"手工保存";entry.sourceLinked()->"对话提炼 · ${entry.sourceModel}";else->"对话提炼 · 来源已删除 · ${entry.sourceModel}"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                    val status = when {
+                                        entry.forgottenAt != null -> "已暂时忘记"
+                                        expired -> "已过期"
+                                        !entry.enabled -> "未启用"
+                                        entry.recallMode == "always" -> "始终带入"
+                                        else -> "按内容检索"
+                                    }
+                                    val source = when {
+                                        entry.source == "manual" -> "手动管理"
+                                        entry.sourceLinked() -> "对话提炼 · ${entry.sourceModel}"
+                                        else -> "对话提炼 · 来源已删除 · ${entry.sourceModel}"
+                                    }
+                                    Text("优先级 ${entry.priority} · $status · $source",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
                                     entry.expiresAt?.let {Text("有效至 ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it))}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                                 }
-                                Switch(entry.enabled&&entry.forgottenAt==null,{vm.saveMemory(scope,entry,entry.kind,entry.title,entry.content,it,entry.priority,saved={})},enabled=!state.working&&entry.forgottenAt==null,
+                                if (selecting) Checkbox(entry.id in selected, { checked ->
+                                    selected = if (checked) selected + entry.id else selected - entry.id
+                                }, modifier = Modifier.semantics { contentDescription = "选择 ${entry.title}" })
+                                else Switch(entry.enabled&&entry.forgottenAt==null,{vm.saveMemory(scope,entry,entry.kind,entry.title,entry.content,it,entry.priority,saved={})},enabled=!state.working&&entry.forgottenAt==null,
                                     modifier=Modifier.semantics {contentDescription="启用记忆 ${entry.title}"})
                             }
                             Text(entry.content,maxLines=5,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium)
-                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            if (!selecting) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                if(entry.forgottenAt == null) TextButton(onClick = {
+                                    vm.saveMemory(scope,entry,entry.kind,entry.title,entry.content,entry.enabled,if (entry.priority == 100) 50 else 100,saved={})
+                                }, enabled = !state.working) { Text(if (entry.priority == 100) "取消置顶（50）" else "置顶（100）") }
                                 TextButton(onClick={editing=entry},enabled=!state.working){Text("编辑")}
                                 if(entry.forgottenAt==null)TextButton(onClick={vm.forgetMemory(scope,entry)},enabled=!state.working){Text("暂时忘记")}
                                 else TextButton(onClick={vm.restoreMemory(scope,entry)},enabled=!state.working){Text("恢复")}
@@ -117,6 +166,16 @@ import java.util.Date
     val loaded=data
     if(loaded!=null&&loaded.error==null&&(creating||editing!=null))MemoryEditor(role,loaded.entries,editing,state,vm){creating=false;editing=null}
     if(loaded!=null&&loaded.error==null&&preview)MemoryInjectionPreview(role,loaded,state,vm){preview=false}
+    if (deletingSelection.isNotEmpty()) AlertDialog(
+        onDismissRequest = { deletingSelection = emptyList() },
+        title = { Text("删除 ${deletingSelection.size} 条记忆？") },
+        text = { Text("仅删除「${role.name}」中勾选的记忆，操作无法撤销。原聊天保留。") },
+        confirmButton = { TextButton(enabled = !state.working, onClick = {
+            vm.deleteSelectedMemories(scope, deletingSelection) { selecting = false; selected = emptySet() }
+            deletingSelection = emptyList()
+        }) { Text("确认删除") } },
+        dismissButton = { TextButton({ deletingSelection = emptyList() }) { Text("取消") } }
+    )
     deleting?.let {entry->AlertDialog(onDismissRequest={deleting=null},title={Text("删除“${entry.title}”？")},
         text={Text("删除后无法撤销，之后的发送和重试不再提供这条记忆。已有聊天内容保持不变。")},
         confirmButton={TextButton(enabled=!state.working,onClick={vm.deleteMemory(scope,entry);deleting=null}){Text("删除")}},
@@ -212,7 +271,7 @@ import java.util.Date
             result?.let {resolved->
                 Text("记忆 ${resolved.memories.characters}/${Memories.BUDGET} 字符",style=MaterialTheme.typography.titleMedium)
                 resolved.memories.decisions.forEach {decision->Text("${Memories.label(decision.kind)} · ${decision.title} · "+when(decision.reason){
-                    "included"->"已选中（${decision.characters} 字符，匹配 ${decision.matchPercent}%）";"disabled"->"已关闭";"forgotten"->"已暂时忘记";"expired"->"已过期";"no_match"->"本次内容未命中（${decision.matchPercent}%）";"budget"->"超出剩余预算";"raw_mode"->"原味模式不注入";else->decision.reason
+                    "included"->"已选中（${decision.characters} 字符，匹配 ${decision.matchPercent}%）";"disabled"->"已关闭";"forgotten"->"已暂时忘记";"expired"->"已过期";"outside_window"->"超出记忆时间范围";"no_match"->"本次内容未命中（${decision.matchPercent}%）";"budget"->"超出剩余预算";"raw_mode"->"原味模式不注入";else->decision.reason
                 })}
                 if(resolved.memories.decisions.isEmpty())Text("此角色还没有长期记忆。")
                 Text("本次应用系统提示词",style=MaterialTheme.typography.titleMedium)

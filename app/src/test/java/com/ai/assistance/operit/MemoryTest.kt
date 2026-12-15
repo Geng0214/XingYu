@@ -1,11 +1,22 @@
 package com.ai.assistance.operit
 
 import com.ai.assistance.operit.api.chat.RequestContext
+import com.ai.assistance.operit.api.chat.ChatContextSettings
+import com.ai.assistance.operit.api.chat.PrivateChatContext
+import com.ai.assistance.operit.api.chat.PrivateChatContextJson
 import com.ai.assistance.operit.data.model.*
 import org.junit.Assert.*
 import org.junit.Test
 
 class MemoryTest {
+    @Test fun availableCountExcludesImportedDisabledExpiredAndForgottenEntries() {
+        val rows = listOf(memory("active"), memory("imported", enabled = false),
+            memory("forgotten").copy(forgottenAt = 9L), memory("expires").copy(expiresAt = 100L))
+        assertEquals(2, rows.count { it.availableForRecall(99L) })
+        assertEquals(1, rows.count { it.availableForRecall(100L) })
+        assertEquals(1, Memories.select(role.scope(), rows, now = 100L).decisions.count { it.reason == "included" })
+    }
+
     private val role=RoleEntity("role-a","角色","基础人设",spaceId="space-a",replyStyle="paragraph")
     private val chat=ChatEntity("chat-a",role.id,"model","会话")
     private fun memory(id:String="memory",kind:String="preference",content:String="喜欢热咖啡",enabled:Boolean=true,priority:Int=50,updatedAt:Long=10)=
@@ -112,5 +123,35 @@ class MemoryTest {
         assertEquals(listOf("old"),own.map {it.id});assertEquals(100,own.single().matchPercent)
         assertTrue(Memories.conflicts(role.scope(),entries.take(2),"current_plan","旅行","下个月去海边",now=100).isEmpty())
         rejected("ACCESS"){Memories.conflicts(role.scope(),entries,"preference","饮品偏好","内容",now=100)}
+    }
+
+    @Test fun automaticRecallMatchesEitherFieldIndependently() {
+        val body=memory("body",content="用户改为最喜欢乌龙茶").copy(title="饮品偏好",recallMode="auto")
+        val title=memory("title",content="购买地点是学校附近，通常周五路过时顺便去逛").copy(title="乌龙茶",recallMode="auto")
+        val unrelated=memory("unrelated",content="用户周末常去爬山").copy(title="户外活动",recallMode="auto")
+        val decisions=Memories.select(role.scope(),listOf(body,title,unrelated),query="今天喝乌龙茶").decisions.associateBy {it.id}
+        assertEquals("included",decisions.getValue(body.id).reason)
+        assertEquals("included",decisions.getValue(title.id).reason)
+        assertEquals("no_match",decisions.getValue(unrelated.id).reason)
+    }
+
+    @Test fun chatRecallFiltersByCreationTimeAndKeepsPrivacyFlags() {
+        val now = 7 * 86_400_000L + 2L
+        val recent = memory("recent").copy(createdAt = 2, recallMode = "auto")
+        val rows = listOf(memory("old", updatedAt = now), recent, recent.copy(id = "off", enabled = false),
+            recent.copy(id = "gone", forgottenAt = now, updatedAt = now), recent.copy(id = "past", expiresAt = now))
+        fun decisions(threshold: Int): Map<String, String> {
+            val settings = ChatContextSettings(memoryRecall = MemoryRecall(7, threshold))
+            val encoded = PrivateChatContextJson.encode(PrivateChatContext(settings))
+            assertEquals(settings, PrivateChatContextJson.decode(encoded).settings)
+            val result = RequestContext.resolve(role.scope(), role, chat.copy(privateContextJson = encoded),
+                emptyList(), "下午去打球", emptyList(), memories = rows, now = now)
+            return result.memories.decisions.associate { it.id to it.reason }
+        }
+        assertEquals(mapOf("old" to "outside_window", "recent" to "included", "off" to "disabled",
+            "gone" to "forgotten", "past" to "expired"), decisions(0))
+        assertEquals("no_match", decisions(100).getValue("recent"))
+        assertThrows(IllegalArgumentException::class.java) { MemoryRecall(-1, 0) }
+        assertThrows(IllegalArgumentException::class.java) { MemoryRecall(30, 101) }
     }
 }

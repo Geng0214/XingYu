@@ -1,0 +1,525 @@
+/*
+ * 页面插件共用的界面约定。
+ * 配色、圆角和动效曲线对齐 LeiBox 站点（https://leibox.pantoria.cn）的中性风格，代码为本项目自行编写，
+ * 没有使用它的源码或素材；LeiBox 是 MIT + Commons Clause 许可，详见 docs/当前计划.md。
+ * 页面不引用任何外部资源，字体只用系统字体栈，颜色只用十六进制与 rgba。
+ */
+:root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --fg: #171717;
+    --fg-2: #525252;
+    --fg-3: #a3a3a3;
+    --surface: #f7f7f7;
+    --surface-hover: #efefef;
+    --tile: #f4f4f4;
+    --line: #e5e5e5;
+    --line-soft: rgba(0, 0, 0, 0.06);
+    --glass: rgba(255, 255, 255, 0.72);
+    --accent: #171717;
+    --accent-fg: #ffffff;
+    --radius: 0.625rem;
+    --radius-lg: 1rem;
+    --radius-xl: 1.5rem;
+    --font-sans: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0a0a0a;
+    --fg: #ededed;
+    --fg-2: #a3a3a3;
+    --fg-3: #666666;
+    --surface: #141414;
+    --surface-hover: #1f1f1f;
+    --tile: #1a1a1a;
+    --line: #262626;
+    --line-soft: rgba(255, 255, 255, 0.08);
+    --glass: rgba(10, 10, 10, 0.72);
+    --accent: #ffffff;
+    --accent-fg: #000000;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+[hidden] {
+    display: none;
+}
+
+html {
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, p {
+    margin: 0;
+}
+
+button {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+:focus-visible {
+    outline: 2px solid var(--fg);
+    outline-offset: 2px;
+}
+
+::selection {
+    background: var(--fg);
+    color: var(--bg);
+}
+
+/* ── 顶栏 ───────────────────────────────────────── */
+
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: 56px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--line-soft);
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    backdrop-filter: blur(24px) saturate(150%);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.brand-mark {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    border-radius: 5px;
+    background: var(--fg);
+}
+
+.icon-btn {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: 999px;
+    color: var(--fg-2);
+    transition: background-color 150ms ease, color 150ms ease;
+}
+
+.icon-btn:hover {
+    background: var(--surface-hover);
+    color: var(--fg);
+}
+
+/* ── 页面骨架 ───────────────────────────────────── */
+
+.app {
+    position: relative;
+    max-width: 64rem;
+    margin: 0 auto;
+    padding: 0 20px 48px;
+}
+
+/* 两侧的虚线轨道只在宽屏出现，窄屏留给内容。 */
+@media (min-width: 768px) {
+    .app::before,
+    .app::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 1px;
+        background-image: repeating-linear-gradient(to bottom, var(--line) 0 4px, transparent 4px 9px);
+        -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18rem), transparent);
+        mask-image: linear-gradient(to bottom, #000 calc(100% - 18rem), transparent);
+        pointer-events: none;
+    }
+
+    .app::before {
+        left: 0;
+    }
+
+    .app::after {
+        right: 0;
+    }
+
+    .app {
+        padding-inline: 40px;
+    }
+}
+
+.hero {
+    padding: 48px 0 8px;
+}
+
+.hero-title {
+    font-size: clamp(2.25rem, 7vw, 3.75rem);
+    font-weight: 500;
+    line-height: 1.18;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+}
+
+.hero-lede {
+    max-width: 28rem;
+    margin-top: 20px;
+    font-size: 16px;
+    line-height: 1.75;
+    color: var(--fg-2);
+    text-wrap: pretty;
+}
+
+.hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 32px;
+}
+
+.pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 24px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.pill:hover {
+    opacity: 0.85;
+}
+
+.pill:active {
+    transform: scale(0.98);
+}
+
+.pill-ghost {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--fg);
+    transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.pill-ghost:hover {
+    background: var(--surface);
+    opacity: 1;
+}
+
+.section {
+    margin-top: 48px;
+}
+
+.section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.section-title {
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+}
+
+.section-count {
+    margin-left: 8px;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--fg-3);
+    font-variant-numeric: tabular-nums;
+}
+
+.section-link {
+    flex: none;
+    font-size: 14px;
+    color: var(--fg-2);
+    transition: color 150ms ease;
+}
+
+.section-link:hover {
+    color: var(--fg);
+}
+
+.panel {
+    padding: 16px;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-lg);
+    background: var(--bg);
+}
+
+.foot {
+    margin-top: 48px;
+    font-size: 13px;
+    color: var(--fg-3);
+}
+
+/* ── 行、标签、头像 ─────────────────────────────── */
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px;
+    border-radius: var(--radius);
+    text-align: left;
+    transition: background-color 150ms ease;
+}
+
+.row:hover {
+    background: var(--surface);
+}
+
+.row + .row {
+    margin-top: 2px;
+}
+
+.row-time {
+    flex: none;
+    min-width: 3.2em;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--fg-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.row-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.row-title {
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 500;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.row-meta {
+    overflow: hidden;
+    font-size: 13px;
+    color: var(--fg-3);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.row[data-done="true"] .row-title {
+    color: var(--fg-3);
+    text-decoration: line-through;
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--fg-2);
+    font-size: 12px;
+}
+
+.chip-strong {
+    background: var(--accent);
+    color: var(--accent-fg);
+}
+
+.avatar {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: 999px;
+    background: var(--role-accent);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.empty {
+    padding: 12px;
+    font-size: 14px;
+    color: var(--fg-3);
+}
+
+/* ── 宠物需求条 ─────────────────────────────────── */
+
+.pet-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.pet-name {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.need {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 0;
+}
+
+.need-label {
+    flex: none;
+    width: 3em;
+    font-size: 13px;
+    color: var(--fg-2);
+}
+
+.need-track {
+    flex: 1;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--surface-hover);
+}
+
+.need-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--fg);
+    transition: width 600ms var(--ease-out);
+}
+
+.need-value {
+    flex: none;
+    width: 2.4em;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--fg-2);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.pet-note {
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--fg-3);
+}
+
+/* ── 提示条 ─────────────────────────────────────── */
+
+.status {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 40;
+    max-width: calc(100% - 32px);
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: 14px;
+    opacity: 0;
+    transform: translate(-50%, 8px);
+    pointer-events: none;
+    transition: opacity 200ms ease, transform 280ms var(--ease-spring);
+}
+
+.status[data-visible="true"] {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+/* ── 动效 ───────────────────────────────────────── */
+
+@keyframes enter {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+}
+
+@keyframes fade {
+    from {
+        opacity: 0;
+    }
+}
+
+/* 首次渲染时由脚本挂上 .enter 并写入 --enter-index，宿主推送新数据时不再重播。 */
+.enter {
+    animation: enter 600ms var(--ease-out) both;
+    animation-delay: calc(var(--enter-index) * 60ms);
+}
+
+.reveal {
+    opacity: 0;
+    transform: translateY(14px);
+    transition: opacity 700ms var(--ease-out), transform 700ms var(--ease-out);
+}
+
+.reveal[data-in-view] {
+    opacity: 1;
+    transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .enter {
+        animation: fade 400ms ease both;
+        animation-delay: 0ms;
+    }
+
+    .reveal {
+        transform: none;
+        transition: opacity 300ms ease;
+    }
+
+    .need-fill,
+    .status,
+    .pill,
+    .pill-ghost,
+    .row,
+    .icon-btn {
+        transition: none;
+    }
+}

@@ -1,0 +1,45 @@
+/* 对话回看：聊天气泡，其余结构沿用 ../kit.css。 */
+
+.thread {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.bubble-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    max-width: 82%;
+}
+
+.bubble-row[data-from="you"] {
+    align-self: flex-end;
+    align-items: flex-end;
+}
+
+.bubble {
+    padding: 10px 14px;
+    border-radius: 1.25rem;
+    background: var(--surface);
+    font-size: 15px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.bubble-row[data-from="you"] .bubble {
+    background: var(--accent);
+    color: var(--accent-fg);
+}
+
+.bubble-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--fg-3);
+    font-variant-numeric: tabular-nums;
+}

@@ -18,6 +18,13 @@ class Converters {
 // Content queries join the owning role before returning any rows.
 @Dao
 interface CompanionDao {
+    @Query("SELECT * FROM personal_profile WHERE id=1")
+    fun observeProfile(): Flow<PersonalProfile?>
+    @Query("SELECT name, bio FROM personal_profile WHERE id=1")
+    suspend fun profileText(): ProfileText?
+    @Upsert suspend fun saveProfile(profile: PersonalProfile)
+    @Query("DELETE FROM personal_profile WHERE id=1")
+    suspend fun clearProfile()
     @Query("SELECT p.* FROM role_portraits p JOIN roles r ON p.roleId=r.id AND p.spaceId=r.spaceId WHERE r.id=:roleId AND r.spaceId=:spaceId AND p.kind=:kind")
     fun portrait(roleId: String, spaceId: String, kind: String): Flow<RolePortrait?>
     @Upsert suspend fun savePortrait(portrait: RolePortrait)
@@ -70,7 +77,6 @@ interface CompanionDao {
     @Query("SELECT * FROM speech_service_configs ORDER BY kind,name,id") fun speechServiceConfigs():Flow<List<SpeechServiceConfig>>
     @Query("SELECT * FROM speech_service_configs WHERE id=:id LIMIT 1") suspend fun speechServiceConfig(id:String):SpeechServiceConfig?
     @Upsert suspend fun saveSpeechServiceConfig(config:SpeechServiceConfig)
-    @Query("SELECT COUNT(*) FROM messages WHERE kind='assistant' AND state='COMPLETE' AND content!=''") fun completedReplyCount():Flow<Int>
     @Query("SELECT c.* FROM chats c JOIN roles r ON c.roleId=r.id WHERE r.id=:roleId AND r.spaceId=:spaceId ORDER BY c.createdAt DESC")
     fun chats(roleId: String, spaceId: String): Flow<List<ChatEntity>>
     @Query("SELECT c.* FROM chats c JOIN roles r ON c.roleId=r.id WHERE r.id=:roleId AND r.spaceId=:spaceId LIMIT 1")
@@ -81,6 +87,17 @@ interface CompanionDao {
     suspend fun history(roleId: String, spaceId: String, chatId: String): List<MessageEntity>
     @Query("SELECT m.* FROM messages m JOIN chats c ON m.chatId=c.id JOIN roles r ON c.roleId=r.id WHERE m.id=:messageId AND c.id=:chatId AND r.id=:roleId AND r.spaceId=:spaceId LIMIT 1")
     suspend fun message(roleId:String,spaceId:String,chatId:String,messageId:String):MessageEntity?
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM messages m JOIN chats c ON c.id=m.chatId JOIN roles r ON r.id=c.roleId
+        WHERE r.id=:roleId AND r.spaceId=:spaceId AND c.id=:chatId AND m.id=:messageId
+          AND m.kind='user' AND m.state='COMPLETE'
+          AND NOT EXISTS(SELECT 1 FROM message_attachments a WHERE a.messageId=m.id)
+          AND NOT EXISTS(SELECT 1 FROM message_materials t WHERE t.messageId=m.id)
+          AND NOT EXISTS(SELECT 1 FROM message_stickers s WHERE s.messageId=m.id)
+          AND NOT EXISTS(SELECT 1 FROM message_voices v WHERE v.messageId=m.id)
+          AND NOT EXISTS(SELECT 1 FROM chat_events e WHERE e.messageId=m.id))
+    """)
+    suspend fun plainUserMessage(roleId: String, spaceId: String, chatId: String, messageId: String): Boolean
     @Query("SELECT a.* FROM message_attachments a JOIN messages m ON m.id=a.messageId AND m.chatId=a.chatId AND m.requestId=a.requestId JOIN chats c ON c.id=m.chatId JOIN roles r ON r.id=c.roleId WHERE c.id=:chatId AND r.id=:roleId AND r.spaceId=:spaceId AND m.kind='user' ORDER BY m.createdAt,m.id")
     fun attachments(roleId:String,spaceId:String,chatId:String):Flow<List<MessageAttachment>>
     @Query("SELECT a.* FROM message_attachments a JOIN messages m ON m.id=a.messageId AND m.chatId=a.chatId AND m.requestId=a.requestId JOIN chats c ON c.id=m.chatId JOIN roles r ON r.id=c.roleId WHERE c.id=:chatId AND r.id=:roleId AND r.spaceId=:spaceId AND m.kind='user' ORDER BY m.createdAt,m.id")
@@ -127,8 +144,6 @@ interface CompanionDao {
     fun messageVoices(roleId:String,spaceId:String,chatId:String):Flow<List<MessageVoice>>
     @Query("SELECT v.* FROM message_voices v JOIN messages m ON m.id=v.messageId AND m.chatId=v.chatId AND m.requestId=v.requestId JOIN chats c ON c.id=m.chatId JOIN roles r ON r.id=c.roleId WHERE c.id=:chatId AND r.id=:roleId AND r.spaceId=:spaceId AND m.kind='user' ORDER BY m.createdAt,m.id")
     suspend fun historyVoices(roleId:String,spaceId:String,chatId:String):List<MessageVoice>
-    @Query("SELECT v.* FROM message_voices v JOIN messages m ON m.id=v.messageId AND m.chatId=v.chatId AND m.requestId=v.requestId JOIN chats c ON c.id=m.chatId JOIN roles r ON r.id=c.roleId WHERE c.id=:chatId AND r.id=:roleId AND r.spaceId=:spaceId AND m.kind='user' AND m.requestId=:requestId LIMIT 1")
-    suspend fun requestVoice(roleId:String,spaceId:String,chatId:String,requestId:String):MessageVoice?
     @Insert suspend fun insertMessageVoice(voice:MessageVoice)
     @Query("SELECT x.* FROM message_reactions x JOIN messages m ON m.id=x.messageId JOIN chats c ON c.id=m.chatId JOIN roles r ON r.id=c.roleId WHERE c.id=:chatId AND r.id=:roleId AND r.spaceId=:spaceId ORDER BY x.createdAt")
     fun messageReactions(roleId:String,spaceId:String,chatId:String):Flow<List<MessageReaction>>
@@ -162,6 +177,10 @@ interface CompanionDao {
     @Query("DELETE FROM model_configs WHERE id=:id AND version=:version")
     suspend fun deleteConfig(id:String,version:Long):Int
     @Insert suspend fun insertChat(chat: ChatEntity)
+    @Query("SELECT EXISTS(SELECT 1 FROM messages m JOIN chats c ON m.chatId=c.id JOIN roles r ON c.roleId=r.id WHERE m.chatId=:chatId AND r.id=:roleId AND r.spaceId=:spaceId)")
+    suspend fun hasChatMessages(roleId: String, spaceId: String, chatId: String): Boolean
+    @Query("UPDATE chats SET openingMessage=:opening WHERE id=:chatId AND roleId=:roleId AND EXISTS (SELECT 1 FROM roles WHERE id=:roleId AND spaceId=:spaceId)")
+    suspend fun setChatOpening(roleId: String, spaceId: String, chatId: String, opening: String): Int
     @Insert suspend fun insertMessages(messages: List<MessageEntity>)
     @Insert suspend fun insertAttachment(attachment:MessageAttachment)
     @Insert suspend fun insertMaterial(material:MessageMaterial)
@@ -191,10 +210,17 @@ interface CompanionDao {
     @Query("DELETE FROM roles WHERE id=:roleId AND spaceId=:spaceId") suspend fun deleteRole(roleId: String, spaceId: String)
 }
 
-@Database(entities = [HomeRow::class,HomeCommandRow::class,PlaySessionRow::class,PlayRequestRow::class,GroupRoomRow::class,GroupMemberRow::class,GroupRequestRow::class,GroupMessageRow::class,RoleEntity::class, ModelConfigData::class,ImageGenerationConfig::class,GeneratedImage::class,SpeechServiceConfig::class,ChatEntity::class, MessageEntity::class, ChatAppearance::class, RolePortrait::class,
-    BilibiliWatch::class,MusicTrack::class,MusicSession::class,SharedActivity::class,MessageAttachment::class,MessageMaterial::class,ReadingDocument::class,StickerAsset::class,MessageSticker::class,McpExtension::class,ExtensionTool::class,RoleToolGrant::class,RequestToolPermission::class,ToolInvocationRecord::class,ToolPkgRecord::class,WorldbookEntry::class,RelationshipEntry::class,MemoryEntry::class,DiaryEntry::class,EnvironmentProfile::class,PlannerEntry::class,CycleRecord::class,ProactiveRoleSetting::class,ProactiveRequestEntity::class,MessageVoice::class,MessageReaction::class,ScheduledMessage::class,RoleCardMeta::class,RegexScript::class,PresetEntry::class], version = 39, exportSchema = true)
+@Database(entities = [RoomPet::class,YardSave::class,PlaySessionRow::class,PlayRequestRow::class,GroupRoomRow::class,GroupMemberRow::class,GroupRequestRow::class,GroupMessageRow::class,RoleEntity::class, ModelConfigData::class,ImageGenerationConfig::class,GeneratedImage::class,SpeechServiceConfig::class,ChatEntity::class, MessageEntity::class, ChatAppearance::class, RolePortrait::class,
+    BilibiliWatch::class,MusicTrack::class,MusicSession::class,SharedActivity::class,MessageAttachment::class,MessageMaterial::class,ReadingDocument::class,StickerAsset::class,MessageSticker::class,McpExtension::class,ExtensionTool::class,RoleToolGrant::class,RequestToolPermission::class,ToolInvocationRecord::class,ToolPkgRecord::class,WorldbookEntry::class,RelationshipEntry::class,MemoryEntry::class,DiaryEntry::class,EnvironmentProfile::class,PlannerEntry::class,CycleRecord::class,ProactiveRoleSetting::class,ProactiveRequestEntity::class,MessageVoice::class,MessageReaction::class,ScheduledMessage::class,RoleCardMeta::class,RegexScript::class,PresetEntry::class,
+    RoleMoment::class,RoleMomentParticipant::class,RoleMomentComment::class,AiyuBatch::class,ChatEvent::class,PersonalProfile::class], version = 45, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
+    // 仅构造本次私聊身份。不能写回角色，否则会覆盖未启用的面具草稿。
+    suspend fun chatIdentity(role: RoleEntity): RoleEntity {
+        if (role.isRaw() || role.personaEnabled) return role
+        val profile = dao().profileText() ?: return role
+        return profile.forChat(role)
+    }
     abstract fun dao(): CompanionDao
     abstract fun extensions():ExtensionDao
     abstract fun toolpkgs():ToolPkgDao
@@ -210,11 +236,15 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bilibili():BilibiliDao
     abstract fun groups():GroupDao
     abstract fun play():PlayDao
-    abstract fun home():HomeDao
+    abstract fun petSpace(): PetSpaceDao
     abstract fun scheduled():ScheduledMessageDao
     abstract fun roleCards():RoleCardDao
     abstract fun regex():RegexScriptDao
     abstract fun preset():PresetEntryDao
+    abstract fun moments(): RoleMomentDao
+    abstract fun aiyu(): AiyuImportDao
+    abstract fun chatStatistics(): ChatStatisticsDao
+    abstract fun chatEvents(): ChatEventDao
     suspend fun recoverInterruptedRequests()=withTransaction {
         music().recover()
         bilibili().recover()
@@ -262,6 +292,20 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_36_37=WorldbookRulesMigration
         val MIGRATION_37_38=RegexScriptsMigration
         val MIGRATION_38_39=PresetEntriesMigration
+        val MIGRATION_39_40=RoleMomentMigration
+        val MIGRATION_40_41=AiyuMigration
+        // 42 与 43 表结构一致。44 直接删除旧世界，无需解析或回放中间版本的家园事件。
+        val MIGRATION_42_43 = object : Migration(42, 43) {
+            override fun migrate(db: SupportSQLiteDatabase) {}
+        }
+        val MIGRATION_43_44: Migration = PetSpaceMigration
+        val MIGRATION_44_45: Migration = PetYardMigration
+        val MIGRATION_41_42 = object : Migration(41, 42) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE personal_profile (id INTEGER NOT NULL PRIMARY KEY, name TEXT NOT NULL, bio TEXT NOT NULL, avatar BLOB)")
+            }
+        }
+
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.query("SELECT (SELECT COUNT(*) FROM chats c LEFT JOIN roles r ON c.roleId=r.id LEFT JOIN model_configs m ON c.configId=m.id WHERE r.id IS NULL OR m.id IS NULL) + (SELECT COUNT(*) FROM messages m LEFT JOIN chats c ON m.chatId=c.id WHERE c.id IS NULL) + (SELECT COUNT(*) FROM role_appearance a LEFT JOIN roles r ON a.roleId=r.id AND a.spaceId=r.spaceId WHERE r.id IS NULL)").use {
@@ -298,12 +342,22 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE chats ADD COLUMN openingMessage TEXT NOT NULL DEFAULT ''")
             }
         }
+        internal val schemaMigrations = listOf(
+            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+            MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
+            MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19,
+            MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25,
+            MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
+            MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37,
+            MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44, MIGRATION_44_45
+        )
+
         fun open(context: Context, vault: CredentialVault): AppDatabase {
             System.loadLibrary("sqlcipher")
             val key = vault.databaseKey(context.getDatabasePath("companion.db").exists())
             return Room.databaseBuilder(context, AppDatabase::class.java, "companion.db")
                 .openHelperFactory(SupportOpenHelperFactory(key))
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39)
+                .addMigrations(*schemaMigrations.toTypedArray())
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         // Seed only on creation; a deliberately deleted role must stay deleted.

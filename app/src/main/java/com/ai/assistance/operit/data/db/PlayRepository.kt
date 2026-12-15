@@ -57,12 +57,7 @@ class PlayRepository(private val db:AppDatabase,private val clock:()->Long={Syst
     suspend fun create(role:RoleAccessScope,chatId:String,title:String,state:PlayState):PlaySessionRow=db.withTransaction {
         val scope=PlayAccessScope(role,chatId,UUID.randomUUID().toString());owner(scope)
         require(when(state){is GomokuState->state.moves.isEmpty();is MemoryPairsState->state.actions.isEmpty();is DateStoryState->state.turns.isEmpty()&&!state.ended;is JourneyState->state.events.isEmpty()&&!state.ended;is WordPlayState->state.game.moves.isEmpty();is CardPlayState->state.game.moves.isEmpty();is XiangqiPlayState->state.game.moves.isEmpty()&&state.game.outcome==null;is AdventurePlayState->state.game.events.isEmpty()})
-        // Read the selected clothes in the creation transaction; later home edits cannot retarget a story.
-        val initial=if(state is DateStoryState||state is JourneyState) {
-            val outfits=PlayOutfits.capture(role,db.home().home()?.value())
-            when(state){is DateStoryState->state.withOutfits(outfits);is JourneyState->state.withOutfits(outfits);else->error("Not a story")}
-        }else state
-        val row=PlaySessionRow.from(PlaySession(scope,title,initial),clock());dao.insert(row);row
+        val row=PlaySessionRow.from(PlaySession(scope,title,state),clock());dao.insert(row);row
     }
     private suspend fun save(old:PlaySessionRow,session:PlaySession):PlaySessionRow {
         val row=old.changed(session,clock())

@@ -10,8 +10,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-enum class HomeRestoreMode { IMPORT_WORLD, JOIN_CURRENT }
-
 internal class BackupRepository(private val db:AppDatabase,private val vault:CredentialVault) {
     suspend fun snapshot(includeCredentials:Boolean,checkAccess:()->Unit):BackupSnapshot=db.withTransaction {
         checkAccess();var count=0;var size=0L
@@ -57,13 +55,8 @@ internal class BackupRepository(private val db:AppDatabase,private val vault:Cre
         }
     }
 
-    suspend fun restore(snapshot:BackupSnapshot,checkAccess:()->Unit,homeMode:HomeRestoreMode=HomeRestoreMode.IMPORT_WORLD):BackupSummary {
+    suspend fun restore(snapshot:BackupSnapshot,checkAccess:()->Unit):BackupSummary {
         BackupValidation.validate(snapshot);validateImages(snapshot);checkAccess()
-        val selected=when(homeMode) {
-            HomeRestoreMode.IMPORT_WORLD->snapshot
-            HomeRestoreMode.JOIN_CURRENT->snapshot.copy(tables=snapshot.tables.mapIndexed {i,rows->
-                if(BackupSchema.tables[i].name in setOf("home_world","home_events"))emptyList()else rows})
-        }
         // Complete this small commit section independently of coroutine delivery cancellation.
         // Otherwise cancellation after SQL commit could delete the newly referenced credential files.
         return withContext(NonCancellable) {
@@ -75,28 +68,33 @@ internal class BackupRepository(private val db:AppDatabase,private val vault:Cre
                     val credential=available[old]
                     if(credential==null)UUID.randomUUID().toString()else vault.save(credential.key,address).also {staged+=it}
                 }
-                val imported=BackupRemap.create(selected,refs,System.currentTimeMillis())
+                val imported=BackupRemap.create(snapshot,refs,System.currentTimeMillis())
                 BackupValidation.validate(imported)
-                db.withTransaction {
+                val restoredSummary = db.withTransaction {
                     val sql=db.openHelper.writableDatabase
-                    if(imported.rows("home_world").isNotEmpty()&&db.home().home()!=null)throw ChatFailure("HOME_BACKUP_EXISTS")
+                    val keepLocalPet = db.petSpace().current() != null
+                    val keepLocalYard = db.petSpace().yard() != null
                     sql.query("SELECT COUNT(*) FROM group_rooms").use {cursor->
                         check(cursor.moveToFirst())
                         if(cursor.getLong(0)+imported.rows("group_rooms").size>128)throw ChatFailure("GROUP_LIMIT")
                     }
                     imported.tables.forEachIndexed {i,rows->
                         val table=BackupSchema.tables[i]
+                        if (keepLocalPet && table.name == "pet_space") return@forEachIndexed
+                        if (keepLocalYard && table.name == "pet_yard") return@forEachIndexed
                         val columns=table.columns.joinToString(","){"`${it.name}`"}
                         val placeholders=table.columns.joinToString(","){"?"}
                         rows.forEach {row->checkAccess();sql.execSQL("INSERT INTO `${table.name}` ($columns) VALUES ($placeholders)",row.values.toTypedArray())}
                     }
-                    db.dao().allRoles().forEach {role->com.ai.assistance.operit.data.db.HomeRepository(db).join(role.scope())}
                     sql.query("PRAGMA foreign_key_check").use {if(it.moveToFirst())throw ChatFailure("BACKUP_FORMAT")}
                     checkAccess()
+                    val summary = imported.summary()
+                    summary.copy(pets = if (keepLocalPet) 0 else summary.pets,
+                        yards = if (keepLocalYard) 0 else summary.yards)
                 }
                 committed=true
                 db.invalidationTracker.refreshVersionsAsync()
-                imported.summary()
+                restoredSummary
             } finally {
                 if(!committed)staged.forEach(vault::removeCredential)
             }

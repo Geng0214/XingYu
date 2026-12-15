@@ -37,7 +37,8 @@ data class VoiceConversationUi(
     val errorCode:String="",
     val inputName:String="",
     val outputName:String="",
-    val reconnecting:Boolean=false
+    val reconnecting:Boolean=false,
+    val autoPause:Boolean=false
 )
 
 /** Strict in-memory state machine used by both the continuous-call UI and its orchestration loop. */

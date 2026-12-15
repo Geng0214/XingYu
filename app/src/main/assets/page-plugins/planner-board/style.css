@@ -1,0 +1,122 @@
+/* 日程看板：逾期提示、折叠分组与消息行，其余结构沿用 ../kit.css。 */
+
+.notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding: 12px 16px;
+    border-radius: var(--radius-lg);
+    background: var(--accent);
+    color: var(--accent-fg);
+}
+
+.notice-text {
+    font-size: 14px;
+}
+
+.notice .section-link {
+    color: inherit;
+    opacity: 0.8;
+}
+
+.board {
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-lg);
+}
+
+.group + .group {
+    border-top: 1px solid var(--line-soft);
+}
+
+.group-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 14px 16px;
+    text-align: left;
+    transition: background-color 150ms ease;
+}
+
+.group-head:hover {
+    background: var(--surface);
+}
+
+.group-title {
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.group-chevron {
+    display: grid;
+    place-items: center;
+    margin-left: auto;
+    color: var(--fg-3);
+    transition: transform 420ms var(--ease-spring);
+}
+
+.group[data-open="false"] .group-chevron {
+    transform: rotate(-90deg);
+}
+
+/* 用 grid-template-rows 做高度过渡：内容高度未知时也能精确收放，max-height 做不到这一点。 */
+.group-body {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 420ms var(--ease-spring);
+}
+
+.group[data-open="true"] .group-body {
+    grid-template-rows: 1fr;
+}
+
+.group-inner {
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 8px 8px;
+}
+
+.msg + .msg {
+    margin-top: 2px;
+}
+
+.msg {
+    padding: 12px;
+    border-radius: var(--radius);
+}
+
+.msg-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--fg-3);
+}
+
+.msg-who {
+    font-weight: 500;
+    color: var(--fg-2);
+}
+
+.msg-time {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.msg-text {
+    margin-top: 4px;
+    font-size: 15px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .group-body,
+    .group-chevron,
+    .group-head {
+        transition: none;
+    }
+}

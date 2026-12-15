@@ -1,0 +1,30 @@
+module_side	method_literal	host_method_id	host_name	literal_pc_hex
+HTML command	disableFloatingWindow	17422	q40.call	0x46
+HTML command	getCurrentModelName	17422	q40.call	0x37
+HTML command	getModuleSetting	17422	q40.call	0x42e
+HTML command	hideFloatingWindow	17422	q40.call	0x598
+HTML command	isFloatingEnabled	17422	q40.call	0x4ae
+HTML command	isFloatingPassthrough	17422	q40.call	0x452
+HTML command	isFloatingVisible	17422	q40.call	0x176
+HTML command	isHideInService	17422	q40.call	0x3bd
+HTML command	isKeepLastState	17422	q40.call	0x4f3
+HTML command	isPersistent	17422	q40.call	0x5d5
+HTML command	isShowOnStart	17422	q40.call	0x90
+HTML command	isSurviveOnDestroy	17422	q40.call	0x36d
+HTML command	setFloatingEnabled	17422	q40.call	0x558
+HTML command	setFloatingPassthrough	17422	q40.call	0x336
+HTML command	setHideInService	17422	q40.call	0x583
+HTML command	setKeepLastState	17422	q40.call	0x61c
+HTML command	setModuleSetting	17422	q40.call	0x108
+HTML command	setPersistent	17422	q40.call	0x1d7
+HTML command	setShowOnStart	17422	q40.call	0x1ec
+HTML command	setSurviveOnDestroy	17422	q40.call	0x6a0
+HTML command	showFloatingWindow	17422	q40.call	0x484
+HTML command	showModuleDialogFromHtml	17422	q40.call	0x25
+QuickJS	attachImageToLastAssistant	17485	q60.X	0x2ac
+QuickJS	downloadFile	17485	q60.X	0x29
+QuickJS	getChatImageDir	17485	q60.X	0x24e
+QuickJS	getCurrentModelName	17485	q60.X	0x266
+QuickJS	getModuleSetting	17485	q60.X	0x95
+QuickJS	log	17485	q60.X	0x222
+QuickJS	setModuleSetting	17485	q60.X	0xa0

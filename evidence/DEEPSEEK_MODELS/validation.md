@@ -30,7 +30,7 @@
 - `./ci/build.ps1 -Tasks ':app:assembleRelease'`：成功，5m37s；只有已有弃用 API 与恒真条件警告。
 - APK v2 签名校验：通过；`zipalign -c -P 16 4`：通过。
 - `.venv/Scripts/python.exe ci/script/verify_apk.py --stage DEEPSEEK_MODELS`：通过，见[包检查](apk-audit.json)。
-- 交付：[单版 APK](../../output/local-companion-0.39.0.apk)，19,341,499 字节。
+- 交付：单版 APK（历史交付包未随仓库保留），19,341,499 字节。
 - SHA-256：`301538AD0EF29EBA080C48C0A4D1CB9B0A35123E74B4207D771DB8BB2BD1C363`。
 - 更新 APK 和安装说明；历史源码包与 `delivery.json` 未重新生成。
 

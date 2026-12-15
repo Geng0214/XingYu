@@ -104,11 +104,19 @@ class MemoryRepository(private val db:AppDatabase) {
         db.memories().sourceCount(scope.roleId,scope.spaceId,chatId)
     }
 
-    suspend fun delete(scope:RoleAccessScope,entry:MemoryEntry)=db.withTransaction {
+    suspend fun delete(scope:RoleAccessScope,entry:MemoryEntry)=deleteSelected(scope, listOf(entry))
+
+    suspend fun deleteSelected(scope: RoleAccessScope, entries: List<MemoryEntry>) = db.withTransaction {
         val role=roles.requireRole(scope)
-        if(entry.scope()!=scope)throw ChatFailure("ACCESS")
-        db.memories().clearReplacementLinks(scope.roleId,scope.spaceId,entry.id,System.currentTimeMillis().coerceAtLeast(0))
-        if(db.memories().delete(scope.roleId,scope.spaceId,entry.id,entry.version)!=1)throw ChatFailure("MEMORY_CHANGED")
+        require(entries.isNotEmpty() && entries.map { it.id }.distinct().size == entries.size)
+        if(entries.any { it.scope() != scope }) throw ChatFailure("ACCESS")
+        val dao = db.memories()
+        val now = System.currentTimeMillis()
+        // 先原子删除选中的版本，避免清理替换关系时顺带改变另一条待删除记忆的版本。
+        entries.forEach {
+            if (dao.delete(scope.roleId,scope.spaceId,it.id,it.version) != 1) throw ChatFailure("MEMORY_CHANGED")
+        }
+        entries.forEach { dao.clearReplacementLinks(scope.roleId,scope.spaceId,it.id,now) }
         db.dao().saveRole(role.copy(version=role.version+1))
     }
 

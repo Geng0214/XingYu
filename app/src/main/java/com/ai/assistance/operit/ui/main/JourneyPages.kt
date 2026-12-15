@@ -68,7 +68,7 @@ private data class JourneyDraftPlace(val value:JourneyPlace,val id:String=UUID.r
     fun replace(index:Int,value:JourneyPlace){drafts=drafts.mapIndexed {i,p->if(i==index)p.copy(value=value)else p}}
     fun move(index:Int,to:Int){drafts=drafts.toMutableList().apply {add(to,removeAt(index))}.toList()}
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.surface) {
+        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                 TopAppBar(title={Text(if(mode==JourneyKind.CITY)"安排城市漫游"else"安排隐秘之约")},
                     navigationIcon={IconButton(enabled=!working,onClick=close){Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回")}},
@@ -77,7 +77,6 @@ private data class JourneyDraftPlace(val value:JourneyPlace,val id:String=UUID.r
                     contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     item {
                         Text("地点和开场都可以修改。创建不调用模型，角色回应时逐次确认邀请。",color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("创建时保存双方在家园选择的穿搭，之后换装不改变本次活动。",style=MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(12.dp))
                         OutlinedTextField(title,{if(it.length<=120)title=it},enabled=!working,label={Text("活动名称")},modifier=Modifier.fillMaxWidth())
                     }

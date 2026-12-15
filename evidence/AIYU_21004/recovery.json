@@ -1,0 +1,170 @@
+{
+  "apk_sha256": "283fd8eb99a84ffab93fb8098e6bb8372773eff08847e9c2bebb6cd1a2f83333",
+  "version_code": 21004,
+  "scope": "Static analysis of the same APK, not original source. Derived DEX metadata, SDK instruction listing, local index and JADX output. No runtime verification.",
+  "secondary_tables": {
+    "view_sha256": "200a44e87dd4f14991e30bf6e8b2ae6479aeb57f5c533cc84a7e6cac34ede38e",
+    "unchanged_regions_sha256": "c701e7f2e545a26c70ab102b1ad7f494e48c3377c089f9673376672f776752d2",
+    "string_entries": 32272,
+    "type_ids": 6691,
+    "type_ids_by_order": 468,
+    "prototype_ids": 8535,
+    "field_ids": 22607,
+    "method_ids": 34915,
+    "class_defs": 5336,
+    "defined_fields": 22233,
+    "defined_methods": 29851,
+    "code_items": 28386
+  },
+  "app": {
+    "class_defs": 1544,
+    "declared_components_with_class": 46,
+    "field_definitions": 9831,
+    "method_definitions": 7648,
+    "code_items": 7610,
+    "abstract_methods": 38,
+    "instruction_units": 652513,
+    "reference_sites": {
+      "type": 24890,
+      "method": 83953,
+      "field": 49588,
+      "string": 17813
+    },
+    "internal_invoke_sites": 16965,
+    "distinct_referenced_strings": 6336
+  },
+  "jadx": {
+    "release": "1.5.7",
+    "release_zip_sha256": "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3",
+    "all_java_files": 5336,
+    "app_java_files": 1544,
+    "package_statements": 1544,
+    "files_with_error_comments": 7,
+    "files_with_warning_comments": 67,
+    "method_stubs": 8,
+    "exit_code": 3,
+    "log_errors_all_packages": 35
+  },
+  "method_stubs_with_register_view": [
+    {
+      "method_id": 12213,
+      "method": "ChatCoreService.I1",
+      "code_units": 63514,
+      "instruction_and_payload_rows": 33007,
+      "try_ranges": 549,
+      "distinct_branch_targets": 1187
+    },
+    {
+      "method_id": 12364,
+      "method": "ChatCoreService.v2",
+      "code_units": 2266,
+      "instruction_and_payload_rows": 1195,
+      "try_ranges": 25,
+      "distinct_branch_targets": 81
+    },
+    {
+      "method_id": 12428,
+      "method": "ChatSettingsActivity.I",
+      "code_units": 454,
+      "instruction_and_payload_rows": 215,
+      "try_ranges": 0,
+      "distinct_branch_targets": 17
+    },
+    {
+      "method_id": 12848,
+      "method": "ILinkService.D0",
+      "code_units": 3990,
+      "instruction_and_payload_rows": 2124,
+      "try_ranges": 49,
+      "distinct_branch_targets": 104
+    },
+    {
+      "method_id": 17529,
+      "method": "q7.invokeSuspend",
+      "code_units": 4612,
+      "instruction_and_payload_rows": 2295,
+      "try_ranges": 18,
+      "distinct_branch_targets": 168
+    },
+    {
+      "method_id": 18167,
+      "method": "t6.i",
+      "code_units": 9712,
+      "instruction_and_payload_rows": 5180,
+      "try_ranges": 182,
+      "distinct_branch_targets": 323
+    },
+    {
+      "method_id": 18196,
+      "method": "t90.invokeSuspend",
+      "code_units": 1566,
+      "instruction_and_payload_rows": 777,
+      "try_ranges": 8,
+      "distinct_branch_targets": 61
+    },
+    {
+      "method_id": 19222,
+      "method": "x7.invokeSuspend",
+      "code_units": 4487,
+      "instruction_and_payload_rows": 2235,
+      "try_ranges": 18,
+      "distinct_branch_targets": 161
+    }
+  ],
+  "rea": {
+    "note": "REA IDs for derived files attest to byte snapshots, not to the semantics of the independent SDK and JADX analysis.",
+    "records": 65,
+    "unknown_revisions": 5,
+    "unknown_heads": 3,
+    "files": {
+      "classes.dex": {
+        "sha256": "b644fcf9b238640e71c80e7e67a7c3c3b123909826b779ca0c46ee09f53f9f65",
+        "rea_id": "ev_8d852ad0aebcae3a26d2816665087a14909f196ebe6e6ffbb9b2d4528b220a9a"
+      },
+      "analysis/tables.dex": {
+        "sha256": "200a44e87dd4f14991e30bf6e8b2ae6479aeb57f5c533cc84a7e6cac34ede38e",
+        "rea_id": "ev_c7029cf6bd3212c611336fa9fd117eff69b08a8f7b1396fd774e89b0564c57a1"
+      },
+      "analysis/metadata.json": {
+        "sha256": "1a7bb59aeba73dff1edd67e1bff3bbe03d22fb6ef9735d709bf809b6df8bf485",
+        "rea_id": "ev_fa36f5909db33ec5d8ab6c05dbeb145762f0ee78df131bf8daab1f73433bb369"
+      },
+      "analysis/links.json": {
+        "sha256": "99573b92f6c6b5316d415d9ba572fd9171440a115621de60eabc155781720235",
+        "rea_id": "ev_8e92a1db7fb5be4520e371e01941c3a6a16f1e2d12081a04c8c1251b555b0e84"
+      },
+      "analysis/register.tsv": {
+        "sha256": "8be89bf079b1b8366dcf289345e4b43feef8bb4734bc6b36c0d66d8e11cf8d9a",
+        "rea_id": "ev_318e32cdd3d91ce3ac5ebcf0dfe78aa1f7fa36439ca7d8aad02ded7f99978753"
+      }
+    },
+    "elf_dependencies": {
+      "libSecShell.so": {
+        "architecture": "arm64",
+        "coverage": "partial",
+        "rea_id": "ev_081a995f3ebac7c6a6408282bd9614810fc1b2171580b1ece04b225e4cf2d1bb"
+      },
+      "libSecShell-x86.so": {
+        "architecture": "amd64",
+        "coverage": "partial",
+        "rea_id": "ev_d99a151cfe45fb31a9c285a995636afee2292de21544565642c50c2b54c181e3"
+      },
+      "libquickjs-android-wrapper.so": {
+        "architecture": "arm64",
+        "coverage": "complete",
+        "rea_id": "ev_4214e936a161ffe54e3c34de05b04a70c25e15aac741914ade447ccd34a185d7"
+      },
+      "libsherpa-onnx-jni.so": {
+        "architecture": "arm64",
+        "coverage": "complete",
+        "rea_id": "ev_9fdfe38d341ffba9a00c9029793d42777dcac05bdb4c3d5dc6b2cc4ff0aedf73"
+      }
+    }
+  },
+  "jni": {
+    "declared_native_methods_all_namespaces": 274,
+    "exact_short_names": 206,
+    "java_exports": 215,
+    "matched_native_methods_with_direct_app_invokes": 3
+  }
+}

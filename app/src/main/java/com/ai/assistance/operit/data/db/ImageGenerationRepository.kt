@@ -7,11 +7,12 @@ import java.util.UUID
 data class ImageGenerationRequest(val image:GeneratedImage,val config:ImageGenerationConfig)
 
 class ImageGenerationRepository(private val db:AppDatabase) {
-    suspend fun prepare(scope:RoleAccessScope,chatId:String,configId:String,prompt:String):ImageGenerationRequest=db.withTransaction {
+    suspend fun prepare(scope:RoleAccessScope,chatId:String,selected:ImageGenerationConfig,prompt:String):ImageGenerationRequest=db.withTransaction {
         ImageGenerations.validatePrompt(prompt)
         val chat=db.dao().chat(scope.roleId,scope.spaceId,chatId)?:throw ChatFailure("ACCESS")
         require(chat.roleId==scope.roleId)
-        val config=db.dao().imageGenerationConfig(configId)?.also(ImageGenerations::validateConfig)?:throw ChatFailure("IMAGE_GENERATION_CONFIG")
+        val config=db.dao().imageGenerationConfig(selected.id)?.also(ImageGenerations::validateConfig)?:throw ChatFailure("IMAGE_GENERATION_CONFIG")
+        if (config != selected) throw ChatFailure("MODEL_CONFIG_CHANGED")
         val record=GeneratedImage(UUID.randomUUID().toString(),scope.roleId,scope.spaceId,chatId,config.id,config.version,config.model,prompt.trim(),config.size,MessageState.QUEUED)
         ImageGenerations.validateStored(record);db.dao().insertGeneratedImage(record)
         ImageGenerationRequest(record,config.copy())

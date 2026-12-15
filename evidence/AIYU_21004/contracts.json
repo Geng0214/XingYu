@@ -1,0 +1,338 @@
+{
+  "apk_sha256": "283fd8eb99a84ffab93fb8098e6bb8372773eff08847e9c2bebb6cd1a2f83333",
+  "version_code": 21004,
+  "source": "Static instance fields in com.shuoshuo.aiyu; original field IDs. Types are DEX descriptors. Not a required-field schema or runtime validation.",
+  "chat_export": {
+    "encoding": "UTF-8",
+    "root": "array",
+    "element": "Message",
+    "writer": 18518,
+    "reader": 18514,
+    "declared_fields": [
+      "audioPath",
+      "content",
+      "forwardedContent",
+      "imageDesc",
+      "imagePath",
+      "reasoningContent",
+      "reasoningDuration",
+      "replyContent",
+      "role",
+      "timestamp",
+      "toolCallId",
+      "toolCalls",
+      "videoDesc",
+      "videoPath"
+    ],
+    "writer_uniqueness": "first encountered entry per timestamp (long)",
+    "identity": "persona context passed separately, not in Message"
+  },
+  "memory_export": {
+    "root": "array",
+    "element": "java.lang.String",
+    "writer": 18683,
+    "reader": 19356,
+    "source": "MemoryManageActivity.allMemories",
+    "pinned_prefix": "[PINNED]",
+    "staging_is_separate": true
+  },
+  "models": {
+    "Message": {
+      "audioPath": {
+        "id": 4933,
+        "type": "Ljava/lang/String;"
+      },
+      "content": {
+        "id": 4934,
+        "type": "Ljava/lang/String;"
+      },
+      "forwardedContent": {
+        "id": 4935,
+        "type": "Ljava/lang/String;"
+      },
+      "imageBase64": {
+        "id": 4936,
+        "type": "Ljava/lang/String;",
+        "transient": true
+      },
+      "imageDesc": {
+        "id": 4937,
+        "type": "Ljava/lang/String;"
+      },
+      "imagePath": {
+        "id": 4938,
+        "type": "Ljava/lang/String;"
+      },
+      "reasoningContent": {
+        "id": 4939,
+        "type": "Ljava/lang/String;",
+        "serialized_name": "reasoningContent",
+        "read_aliases": [
+          "reasoning_content",
+          "reasoning",
+          "thinking",
+          "reasoning_text"
+        ]
+      },
+      "reasoningDuration": {
+        "id": 4940,
+        "type": "Ljava/lang/Integer;"
+      },
+      "replyContent": {
+        "id": 4941,
+        "type": "Ljava/lang/String;"
+      },
+      "role": {
+        "id": 4942,
+        "type": "Ljava/lang/String;"
+      },
+      "sourceShard": {
+        "id": 4943,
+        "type": "I",
+        "transient": true
+      },
+      "timestamp": {
+        "id": 4944,
+        "type": "J"
+      },
+      "toolCallId": {
+        "id": 4945,
+        "type": "Ljava/lang/String;"
+      },
+      "toolCalls": {
+        "id": 4946,
+        "type": "Ljava/lang/String;"
+      },
+      "videoDesc": {
+        "id": 4947,
+        "type": "Ljava/lang/String;"
+      },
+      "videoPath": {
+        "id": 4948,
+        "type": "Ljava/lang/String;"
+      }
+    },
+    "PersonaInfo": {
+      "avatarPath": {
+        "id": 4998,
+        "type": "Ljava/lang/String;",
+        "serialized_name": "avatar_path"
+      },
+      "creatorNotes": {
+        "id": 4999,
+        "type": "Ljava/lang/String;",
+        "serialized_name": "creator_notes"
+      },
+      "description": {
+        "id": 5000,
+        "type": "Ljava/lang/String;",
+        "serialized_name": "description"
+      },
+      "name": {
+        "id": 5001,
+        "type": "Ljava/lang/String;",
+        "serialized_name": "name"
+      },
+      "personality": {
+        "id": 5002,
+        "type": "Ljava/lang/String;",
+        "serialized_name": "personality"
+      },
+      "scenario": {
+        "id": 5003,
+        "type": "Ljava/lang/String;",
+        "serialized_name": "scenario"
+      }
+    },
+    "DataWrapper": {
+      "prompts": {
+        "id": 4350,
+        "type": "Ljava/util/Map;"
+      }
+    },
+    "SaveFileData": {
+      "data": {
+        "id": 5068,
+        "type": "Lcom/shuoshuo/aiyu/DataWrapper;"
+      }
+    },
+    "PromptWrapper": {
+      "data": {
+        "id": 5032,
+        "type": "Lcom/shuoshuo/aiyu/PersonaInfo;"
+      }
+    },
+    "MomentPost": {
+      "authorAvatarPath": {
+        "id": 4968,
+        "type": "Ljava/lang/String;"
+      },
+      "authorId": {
+        "id": 4969,
+        "type": "Ljava/lang/String;"
+      },
+      "authorName": {
+        "id": 4970,
+        "type": "Ljava/lang/String;"
+      },
+      "comments": {
+        "id": 4971,
+        "type": "Ljava/util/List;"
+      },
+      "content": {
+        "id": 4972,
+        "type": "Ljava/lang/String;"
+      },
+      "id": {
+        "id": 4973,
+        "type": "Ljava/lang/String;"
+      },
+      "imageDescription": {
+        "id": 4974,
+        "type": "Ljava/lang/String;"
+      },
+      "imagePath": {
+        "id": 4975,
+        "type": "Ljava/lang/String;"
+      },
+      "likes": {
+        "id": 4976,
+        "type": "Ljava/util/List;"
+      },
+      "timestamp": {
+        "id": 4977,
+        "type": "J"
+      },
+      "visibility": {
+        "id": 4978,
+        "type": "Ljava/lang/String;"
+      },
+      "visibleList": {
+        "id": 4979,
+        "type": "Ljava/util/List;"
+      }
+    },
+    "Comment": {
+      "authorId": {
+        "id": 4283,
+        "type": "Ljava/lang/String;"
+      },
+      "authorName": {
+        "id": 4284,
+        "type": "Ljava/lang/String;"
+      },
+      "content": {
+        "id": 4285,
+        "type": "Ljava/lang/String;"
+      },
+      "replyToName": {
+        "id": 4286,
+        "type": "Ljava/lang/String;"
+      },
+      "timestamp": {
+        "id": 4287,
+        "type": "J"
+      }
+    },
+    "CustomSticker": {
+      "description": {
+        "id": 4346,
+        "type": "Ljava/lang/String;"
+      },
+      "fileName": {
+        "id": 4347,
+        "type": "Ljava/lang/String;"
+      },
+      "group": {
+        "id": 4348,
+        "type": "Ljava/lang/String;"
+      }
+    },
+    "FavoriteItem": {
+      "audioPath": {
+        "id": 4467,
+        "type": "Ljava/lang/String;"
+      },
+      "favoriteTime": {
+        "id": 4468,
+        "type": "J"
+      },
+      "forwardedContent": {
+        "id": 4469,
+        "type": "Ljava/lang/String;"
+      },
+      "imageDesc": {
+        "id": 4470,
+        "type": "Ljava/lang/String;"
+      },
+      "imagePath": {
+        "id": 4471,
+        "type": "Ljava/lang/String;"
+      },
+      "messageContent": {
+        "id": 4472,
+        "type": "Ljava/lang/String;"
+      },
+      "messageTime": {
+        "id": 4473,
+        "type": "J"
+      },
+      "personaName": {
+        "id": 4474,
+        "type": "Ljava/lang/String;"
+      },
+      "videoDesc": {
+        "id": 4475,
+        "type": "Ljava/lang/String;"
+      },
+      "videoPath": {
+        "id": 4476,
+        "type": "Ljava/lang/String;"
+      }
+    },
+    "Usage": {
+      "cached_tokens": {
+        "id": 5686,
+        "type": "Ljava/lang/Integer;"
+      },
+      "completion_tokens": {
+        "id": 5687,
+        "type": "I"
+      },
+      "prompt_tokens": {
+        "id": 5688,
+        "type": "I"
+      },
+      "prompt_tokens_details": {
+        "id": 5689,
+        "type": "Lcom/shuoshuo/aiyu/PromptTokensDetails;"
+      },
+      "total_tokens": {
+        "id": 5690,
+        "type": "I"
+      }
+    },
+    "ChatResponse": {
+      "choices": {
+        "id": 4170,
+        "type": "Ljava/util/List;"
+      },
+      "usage": {
+        "id": 4171,
+        "type": "Lcom/shuoshuo/aiyu/Usage;"
+      }
+    },
+    "Choice": {
+      "message": {
+        "id": 4281,
+        "type": "Lcom/shuoshuo/aiyu/Message;"
+      }
+    },
+    "PromptTokensDetails": {
+      "cached_tokens": {
+        "id": 5030,
+        "type": "Ljava/lang/Integer;"
+      }
+    }
+  }
+}

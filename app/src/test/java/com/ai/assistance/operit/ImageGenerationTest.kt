@@ -1,6 +1,8 @@
 package com.ai.assistance.operit
 
 import com.ai.assistance.operit.api.image.ImageGenerationEndpoint
+import com.ai.assistance.operit.api.image.imageBinding
+import com.ai.assistance.operit.data.model.RoleAccessScope
 import com.ai.assistance.operit.api.image.OpenAIImageGenerationService
 import com.ai.assistance.operit.data.model.ChatFailure
 import com.ai.assistance.operit.data.model.ImageGenerationConfig
@@ -26,6 +28,17 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class ImageGenerationTest {
+    @Test fun roleImagePreferenceIsBoundToSpaceAndConfirmedService() {
+        val role = RoleAccessScope("role", "space")
+        val service = config("https://images.example.org/v1/images/generations")
+        val choice = imageBinding(role, service)
+        assertEquals(choice, imageBinding(role, service.copy()))
+        assertFalse(choice == imageBinding(RoleAccessScope("role", "another"), service))
+        assertFalse(choice == imageBinding(role, service.copy(version = 4)))
+        assertFalse(choice == imageBinding(role, service.copy(endpoint = "https://changed.example.org")))
+        assertFalse(choice == imageBinding(role, service.copy(model = "another")))
+    }
+
     // Pricing fields were removed from the model; this request fixture must use the current image-service contract.
     private fun config(endpoint:String)=ImageGenerationConfig("image-config","OpenAI 图片",endpoint,"gpt-image-1",15,"image-key",3,"1024x1536")
     private suspend fun rejected(code:String,block:suspend ()->Unit) {

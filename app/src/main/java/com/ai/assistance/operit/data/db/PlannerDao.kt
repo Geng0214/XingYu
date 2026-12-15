@@ -17,8 +17,6 @@ interface PlannerDao {
     suspend fun readCycles(roleId:String,spaceId:String):List<CycleRecord>
     @Query("SELECT p.* FROM planner_entries p JOIN roles r ON r.id=p.roleId AND r.spaceId=p.spaceId WHERE p.id=:id AND r.id=:roleId AND r.spaceId=:spaceId LIMIT 1")
     suspend fun planner(roleId:String,spaceId:String,id:String):PlannerEntry?
-    @Query("SELECT c.* FROM cycle_records c JOIN roles r ON r.id=c.roleId AND r.spaceId=c.spaceId WHERE c.id=:id AND r.id=:roleId AND r.spaceId=:spaceId LIMIT 1")
-    suspend fun cycle(roleId:String,spaceId:String,id:String):CycleRecord?
     @Query("SELECT COUNT(*) FROM planner_entries WHERE roleId=:roleId AND spaceId=:spaceId") suspend fun plannerCount(roleId:String,spaceId:String):Int
     @Query("SELECT COUNT(*) FROM cycle_records WHERE roleId=:roleId AND spaceId=:spaceId") suspend fun cycleCount(roleId:String,spaceId:String):Int
     @Insert suspend fun insertPlanner(entry:PlannerEntry)

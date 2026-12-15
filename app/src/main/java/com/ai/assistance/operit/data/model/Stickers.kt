@@ -74,7 +74,11 @@ object StickerAssets {
     const val MAX_PER_ROLE=64
     const val HISTORY_VISUALS=3
     const val MAX_NAME=40
-    val EMOJI=listOf("😊","🥰","😂","😭","🥺","😳","😴","🤔","😤","😎","🙈","💗","💕","✨","🌸","🎉","👍","🤗")
+    val EMOJI = listOf(
+        "😊","🥰","😂","😭","🥺","😳","😴","🤔","😤","😎","🙈","💗","💕","✨","🌸","🎉","👍","🤗",
+        "😄","🤣","😘","😋","😅","😉","😇","😌","😮","😢","😡","🤭","😝","🤩","🥳","🤝","👏","👌",
+        "👋","🙏","💪","🌹","🍀","☀️","🌙","⭐","🌈","🎵","🎂","🍓","🍵","☕","🐱","🐶","🐰","🐾"
+    )
 
     fun validateName(value:String) {
         require(value.isNotBlank()&&value.length<=MAX_NAME&&value.none(Char::isISOControl))

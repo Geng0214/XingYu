@@ -42,10 +42,16 @@ class ImageGenerationAndroidTest {
             val roles=RoleRepository(db);val a=roles.saveRole(null,"A","persona","","text");val b=roles.saveRole(null,"B","persona","","text")
             val chatA=roles.createChat(a.scope(),"text");val chatB=roles.createChat(b.scope(),"text")
             val repository=ImageGenerationRepository(db)
-            try {repository.prepare(b.scope(),chatA.id,imageConfig.id,"wrong-space");fail()}catch(e:ChatFailure){assertEquals("ACCESS",e.code)}
+            try {repository.prepare(b.scope(),chatA.id,imageConfig,"wrong-space");fail()}catch(e:ChatFailure){assertEquals("ACCESS",e.code)}
+            try {
+                repository.prepare(a.scope(), chatA.id, imageConfig.copy(version = 3), "stale-config")
+                fail("配置变化后应重新选择生图服务")
+            } catch (e: ChatFailure) {
+                assertEquals("MODEL_CONFIG_CHANGED", e.code)
+            }
 
             val marker="IMAGE-GENERATION-PRIVATE-${UUID.randomUUID()}"
-            val request=repository.prepare(a.scope(),chatA.id,imageConfig.id,"画面 $marker")
+            val request=repository.prepare(a.scope(),chatA.id,imageConfig,"画面 $marker")
             repository.start(request)
             val bitmap=Bitmap.createBitmap(1800,900,Bitmap.Config.ARGB_8888).apply {eraseColor(Color.rgb(130,91,176))}
             val png=ByteArrayOutputStream().also {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}.toByteArray();bitmap.recycle()
@@ -56,7 +62,7 @@ class ImageGenerationAndroidTest {
             assertEquals(MessageState.COMPLETE,saved.state);assertEquals(marker,saved.prompt.removePrefix("画面 "));assertNotNull(saved.data)
             assertTrue(db.dao().generatedImages(b.id,b.spaceId,chatB.id).first().isEmpty())
 
-            val interrupted=repository.prepare(b.scope(),chatB.id,imageConfig.id,"process-interruption-$marker");repository.start(interrupted)
+            val interrupted=repository.prepare(b.scope(),chatB.id,imageConfig,"process-interruption-$marker");repository.start(interrupted)
             db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").close();db.close()
             for(suffix in listOf("","-wal","-shm")) {val file=java.io.File(context.getDatabasePath(name).path+suffix)
                 if(file.exists())assertFalse(file.readBytes().toString(Charsets.ISO_8859_1).contains(marker))}

@@ -17,7 +17,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.data.backup.BackupSummary
-import com.ai.assistance.operit.data.backup.HomeRestoreMode
 import java.text.DateFormat
 import java.util.Date
 
@@ -43,12 +42,55 @@ import java.util.Date
         Text("请使用独立长口令并另行保管，遗忘后无法找回。保存位置由系统文件选择器决定；选择云盘会把加密文件交给相应服务。",style=MaterialTheme.typography.bodyMedium)
         Text("可以读取本项目旧版 .cbackup 备份。最多 32 MiB 内容、10 万条记录。未包含手机系统密钥或隐私锁设置。生成中的回复、图片、语音、提炼或游戏回合会先停止，已完成内容仍保存。",style=MaterialTheme.typography.bodySmall)
         HorizontalDivider()
+        DailyBackupSection(state,vm)
+        HorizontalDivider()
+        AiyuBackupSection(state)
+        HorizontalDivider()
         Text("酒馆聊天记录",style=MaterialTheme.typography.titleMedium)
         Text("把 SillyTavern 导出的 .jsonl 聊天记录导入当前角色（仅限空会话，消息按原时间保存）；或把当前角色的会话导出为酒馆 jsonl。隐私锁打开时需要先解锁。",style=MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick=files.importChatLog,enabled=!state.working,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("导入 .jsonl")}
             OutlinedButton(onClick=files.exportChatLog,enabled=!state.working,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("导出 .jsonl")}
         }
+    }
+}
+
+@Composable private fun DailyBackupSection(state: CompanionState, vm: CompanionViewModel) {
+    val info by vm.dailyBackups.collectAsState()
+    val daily = info ?: return
+    var editing by remember { mutableStateOf(false) }
+    Text("每日自动备份",style=MaterialTheme.typography.titleMedium)
+    Text("开启时立即保存，之后每天在前台解锁使用时保存一次。仅在应用内保留最近 3 份，不含 API Key。卸载会清除这些副本，可用「另存」保存到其他位置。",style=MaterialTheme.typography.bodyMedium)
+    OutlinedButton(enabled = !state.working, onClick = {
+        if (daily.enabled) vm.disableDailyBackups() else editing = true
+    }, modifier = Modifier.fillMaxWidth()) {
+        Text(if (daily.enabled) "关闭自动备份并移除保管的口令" else "设置口令并开启自动备份")
+    }
+    daily.created.forEach { stamp ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(stamp)), Modifier.weight(1f))
+            TextButton({ vm.openDailyBackup(stamp, export = false) }, enabled = !state.working) { Text("恢复") }
+            TextButton({ vm.openDailyBackup(stamp, export = true) }, enabled = !state.working) { Text("另存") }
+        }
+    }
+    if (editing) {
+        var password by remember { mutableStateOf("") }
+        var repeat by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { editing = false }, title = { Text("设置自动备份口令") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("为每天加密，星语会用本机密钥保管口令。关闭后移除保管的口令。恢复副本始终需要手动输入原口令，请妥善保存。")
+                    OutlinedTextField(password, { if (it.length <= 128) password = it }, label = { Text("12～128 个字符") },
+                        singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                    OutlinedTextField(repeat, { if (it.length <= 128) repeat = it }, label = { Text("再次输入") },
+                        singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                }
+            }, confirmButton = {
+                TextButton(enabled = !state.working && password.length in 12..128 && password == repeat, onClick = {
+                    editing = false
+                    vm.enableDailyBackups(password)
+                }) { Text("开启并保存") }
+            }, dismissButton = { TextButton({ editing = false }) { Text("取消") } })
     }
 }
 
@@ -66,12 +108,14 @@ import java.util.Date
     Text("${summary.bilibiliWatches} 次 B 站观看记录。保存视频身份、进度和感想，不保存网页缓存、Cookie 或登录状态；恢复后不会自动连接网站。")
     Text("${summary.groups} 个群、${summary.groupMessages} 条群消息。恢复为独立群身份，未完成请求标为中断，不自动发言。")
     Text("${summary.playSessions} 个剧情或游戏存档、${summary.playRequests} 条角色回合记录。保留局面与剧情；恢复后不自动继续生成。")
-    Text("${summary.homes} 个共享家园、${summary.homeCommands} 条家园操作。包含田地、背包、家具、居民位置、赠礼和穿搭。")
+    if(summary.pets>0)Text("包含宠物、合养关系及最近的喂食、洗澡和休息时间。")
+    if(summary.yards>0)Text("包含小院田地、采集点、钓鱼进度、背包和金币。")
     Text("${summary.personas} 份用户面具设定（包括已关闭但保留内容的面具）")
     Text("${summary.worldbookEntries} 条世界书设定（保留启用状态和会话范围）")
     Text("${summary.relationships} 条关系设定（保留启用状态、优先级和会话范围）")
     Text("${summary.memories} 条长期记忆（保留类型、开关和优先级）")
     Text("${summary.diaries} 篇日记与心事（保留用户填写或模型生成来源）")
+    Text("${summary.moments} 条角色动态 · ${summary.momentComments} 条评论（保留点赞状态）")
     Text("${summary.environments} 份时间与天气设定（包含明确选择的城市、开关和最后快照）")
     Text("${summary.plannerEntries} 条日程/待办/纪念日 · ${summary.cycleRecords} 条经期记录")
     Text("${summary.proactiveSettings} 个主动消息设置 · ${summary.proactiveRequests} 条主动请求记录；恢复后角色开关全部关闭")
@@ -84,7 +128,6 @@ import java.util.Date
     var password by remember(backup.stage){mutableStateOf("")}
     var repeat by remember(backup.stage){mutableStateOf("")}
     var acknowledged by remember(backup.stage){mutableStateOf(false)}
-    var homeMode by remember(backup.stage){mutableStateOf<HomeRestoreMode?>(null)}
     val creating=backup.stage=="EXPORT_PREVIEW"
     val decrypting=backup.stage=="RESTORE_PASSWORD"
     val preview=backup.stage=="RESTORE_PREVIEW"
@@ -100,25 +143,16 @@ import java.util.Date
         if(preview) {
             Text("追加独立副本，保留本机全部数据。原有身份全部重新分配；中断请求不会自动续发。插件文件仅保存，恢复时不执行脚本或连接服务。")
             Text("导入的扩展与角色授权均关闭。使用前请核对模型和 MCP 服务地址；本机隐私锁设置不变。")
-            if(backup.summary?.homes==1) {
-                Text("家园恢复方式")
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    RadioButton(selected=homeMode==HomeRestoreMode.IMPORT_WORLD,onClick={homeMode=HomeRestoreMode.IMPORT_WORLD},enabled=!backup.homeExists&&!state.working)
-                    Text(if(backup.homeExists)"本机已有共享家园，不能再导入第二个世界"else"导入备份家园，保留其中的田地、物品和居民状态")
-                }
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    RadioButton(selected=homeMode==HomeRestoreMode.JOIN_CURRENT,onClick={homeMode=HomeRestoreMode.JOIN_CURRENT},enabled=!state.working)
-                    Text("仅追加角色与聊天，让新角色入住本机家园；不导入备份家园的物品和进度")
-                }
-            }
+            if(backup.summary?.pets==1)Text("本机已领养的猫和合养关系会保留。")
+            if(backup.summary?.yards==1)Text("本机已有小院时，会保留本机的田地和物品。")
             Row(verticalAlignment=Alignment.CenterVertically){Checkbox(acknowledged,{acknowledged=it},enabled=!state.working);Text("我确认这是自己信任的个人备份")}
         }
         if(backup.stage=="EXPORT_READY")Text("加密内容已经准备好。请选择文件位置；保存结束后会回读核对。系统选择器返回时，如启用了隐私锁，需要先解锁。")
         if(state.working){LinearProgressIndicator(Modifier.fillMaxWidth());Text("正在处理，请稍候。",style=MaterialTheme.typography.bodySmall)}
-    }},confirmButton={TextButton(enabled=!state.working&&when{creating->password.length in 12..128&&password==repeat;decrypting->password.length in 12..128;preview->acknowledged&&(backup.summary?.homes!=1||homeMode!=null);else->backup.stage=="EXPORT_READY"},onClick={
+    }},confirmButton={TextButton(enabled=!state.working&&when{creating->password.length in 12..128&&password==repeat;decrypting->password.length in 12..128;preview->acknowledged;else->backup.stage=="EXPORT_READY"},onClick={
         when {creating->{val value=password;password="";repeat="";vm.encryptBackup(value,files.exportBackup)}
             decrypting->{val value=password;password="";vm.decryptBackup(value)}
-            preview->vm.restoreBackup(if(backup.summary?.homes==1)requireNotNull(homeMode)else HomeRestoreMode.JOIN_CURRENT)
+            preview->vm.restoreBackup()
             else->files.exportBackup()
         }
     }){Text(when{creating->"加密并选择位置";decrypting->"验证并预览";preview->"追加恢复";else->"保存文件"})}},dismissButton={TextButton(onClick={if(state.working)vm.cancelBackup()else vm.dismissBackup()}){Text(if(state.working)"停止处理"else"取消")}})

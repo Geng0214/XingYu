@@ -9,130 +9,108 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import com.ai.assistance.operit.data.security.LocalWallpaper
 import android.content.pm.PackageManager
 import android.os.Build
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.api.chat.ModelGenerationGate
-import com.ai.assistance.operit.api.chat.RoomRequestStore
-import com.ai.assistance.operit.api.chat.llmprovider.ChatStreamEvent
-import com.ai.assistance.operit.api.chat.llmprovider.OpenAIProvider
-import com.ai.assistance.operit.data.db.AppDatabase
-import com.ai.assistance.operit.data.db.ProactiveRepository
-import com.ai.assistance.operit.data.model.*
-import com.ai.assistance.operit.data.security.CredentialVault
+import com.ai.assistance.operit.data.model.ChatFailure
 import com.ai.assistance.operit.ui.main.MainActivity
 import kotlinx.coroutines.*
-import java.time.ZoneId
-
-class ProactivePreferences(context:Context) {
-    private val values=context.applicationContext.getSharedPreferences("proactive-control",Context.MODE_PRIVATE)
-    fun enabled()=values.getBoolean("master-enabled",false)
-    fun dailyLimit()=values.getInt("global-daily-limit",3).coerceIn(1,10)
-    fun set(enabled:Boolean,dailyLimit:Int) {require(dailyLimit in 1..10);values.edit().putBoolean("master-enabled",enabled).putInt("global-daily-limit",dailyLimit).apply()}
-}
-
-object ProactiveRuntime {
-    private val lock=Any();private var active:Pair<RoleAccessScope,Job>?=null
-    fun register(scope:RoleAccessScope,job:Job):Boolean=synchronized(lock){if(active!=null)false else {active=scope to job;true}}
-    fun bind(scope:RoleAccessScope,job:Job)=synchronized(lock){if(active?.second===job)active=scope to job}
-    fun unregister(job:Job)=synchronized(lock){if(active?.second===job)active=null}
-    fun cancel(scope:RoleAccessScope?=null)=synchronized(lock){active?.takeIf {scope==null||it.first==scope||it.first.roleId=="*"}?.second?.cancel()}
-}
+import java.util.concurrent.atomic.AtomicReference
 
 object ProactiveScheduler {
     private const val JOB_ID=0x434F4D50
+    private const val PERIOD_MS = 15 * 60_000L
     private const val CHANNEL="local_proactive_messages"
     internal fun notificationChannelEnabled(context:Context):Boolean? {
         if(Build.VERSION.SDK_INT<Build.VERSION_CODES.O)return null
-        val channel=context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL)
+        val channel=requireNotNull(context.getSystemService(NotificationManager::class.java)).getNotificationChannel(CHANNEL)
         return channel?.importance?.let {it!=NotificationManager.IMPORTANCE_NONE}
     }
     fun sync(context:Context,enabled:Boolean) {
-        val scheduler=context.getSystemService(JobScheduler::class.java)
+        val scheduler=requireNotNull(context.getSystemService(JobScheduler::class.java))
         if(!enabled){scheduler.cancel(JOB_ID);ProactiveRuntime.cancel();return}
+        if (!ProactivePreferences(context).hasContacts(ContactSurface.BACKGROUND)) {
+            scheduler.cancel(JOB_ID)
+            return
+        }
+        // 打开应用和保存其他角色时不要重置已有周期，否则频繁进入应用会一直推迟检查。
+        if (scheduler.getPendingJob(JOB_ID)?.intervalMillis == PERIOD_MS) return
         val info=JobInfo.Builder(JOB_ID,ComponentName(context,ProactiveJobService::class.java))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setRequiresBatteryNotLow(true).setPersisted(true)
-            .setPeriodic(60L*60L*1000L,15L*60L*1000L).build()
+            .setPeriodic(PERIOD_MS).build()
         if(scheduler.schedule(info)!=JobScheduler.RESULT_SUCCESS)throw ChatFailure("STORAGE")
     }
-    fun hasNotificationPermission(context:Context)=Build.VERSION.SDK_INT<33||context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED
-    fun notify(context:Context,preview:Boolean=false) {
+    fun hasNotificationPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        return requireNotNull(context.getSystemService(NotificationManager::class.java)).areNotificationsEnabled() &&
+            notificationChannelEnabled(context) != false
+    }
+    @Synchronized fun setDetails(context: Context, enabled: Boolean) {
+        ProactivePreferences(context).setDetails(enabled)
+        val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
+        manager.cancel(JOB_ID + 1)
+        if (!enabled) manager.cancel(JOB_ID)
+    }
+
+    private fun avatar(name: String, image: ByteArray?): Bitmap {
+        if (image != null) return Bitmap.createScaledBitmap(LocalWallpaper.decode(image), 144, 144, true)
+        val icon = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(icon)
+        canvas.drawColor(0xff485688.toInt())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textAlign = Paint.Align.CENTER
+            textSize = 74f
+        }
+        canvas.drawText(name.substring(0, name.offsetByCodePoints(0, 1)), 72f, 72f - (paint.ascent() + paint.descent()) / 2, paint)
+        return icon
+    }
+
+    @Synchronized internal fun post(context:Context, name:String, text:String, image:ByteArray?, preview:Boolean=false) {
         if(!hasNotificationPermission(context))throw ChatFailure("PROACTIVE_DISABLED")
-        val manager=context.getSystemService(NotificationManager::class.java)
+        val manager=requireNotNull(context.getSystemService(NotificationManager::class.java))
         manager.createNotificationChannel(NotificationChannel(CHANNEL,"主动消息",NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description="仅在明确开启的消息频率内提示；锁屏不显示角色或消息正文。"
-            lockscreenVisibility=Notification.VISIBILITY_SECRET
+            description="角色主动联系时提示，锁屏详情由星语和系统通知设置控制。"
         })
         val open=PendingIntent.getActivity(context,0,Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification=Notification.Builder(context,CHANNEL).setSmallIcon(R.drawable.ic_xingyu_notification).setContentTitle("星语有新消息")
-            .setContentText("解锁应用查看").setVisibility(Notification.VISIBILITY_SECRET).setCategory(Notification.CATEGORY_MESSAGE).setAutoCancel(true).setContentIntent(open).build()
-        manager.notify(if(preview)JOB_ID+1 else JOB_ID,notification)
-    }
-}
-
-class ProactiveEngine(private val context:Context) {
-    suspend fun runOnce():Boolean {
-        val preferences=ProactivePreferences(context)
-        if(!preferences.enabled()||!ProactiveScheduler.hasNotificationPermission(context)||ModelGenerationGate.busy())return false
-        val db=AppDatabase.open(context,CredentialVault(context));val owner="proactive:${System.nanoTime()}"
-        if(!ModelGenerationGate.acquire(owner)){db.close();return false}
-        try {
-            db.recoverInterruptedRequests()
-            val repository=ProactiveRepository(db);val now=System.currentTimeMillis().coerceAtLeast(0);val zone=ZoneId.systemDefault()
-            val candidates=db.proactive().enabledSettings()
-            var prepared:ProactiveRepository.Prepared?=null
-            for(setting in candidates) {
-                try {prepared=repository.prepare(setting,preferences.dailyLimit(),now,zone);break}
-                catch(e:ChatFailure){if(e.code!="PROACTIVE_LIMIT"&&e.code!="PROACTIVE_CONFIG")throw e}
-            }
-            val request=prepared?:return false
-            currentCoroutineContext()[Job]?.let {ProactiveRuntime.bind(request.snapshot.scope,it)}
-            val started=System.nanoTime()/1_000_000;var first=-1L;var persisted=started;val content=StringBuilder()
-            var networkStarted=false
-            suspend fun update(state:MessageState,error:String="")=RoomRequestStore(db).update(request.snapshot,content.toString(),state,error,first,System.nanoTime()/1_000_000-started)
-            try {
-                if(!preferences.enabled()||!ProactiveScheduler.hasNotificationPermission(context)){repository.discardBeforeNetwork(request);return false}
-                update(MessageState.WAITING)
-                val key=CredentialVault(context).read(request.snapshot.config.credentialRef,request.snapshot.config.endpoint)
-                if(!preferences.enabled()||!ProactiveScheduler.hasNotificationPermission(context)){repository.discardBeforeNetwork(request);return false}
-                currentCoroutineContext().ensureActive()
-                networkStarted=true
-                OpenAIProvider().sendEvents(request.snapshot,key).collect {event->when(event){
-                    is ChatStreamEvent.Text->{content.append(event.value);val clock=System.nanoTime()/1_000_000;if(first<0)first=clock-started;if(clock-persisted>=80){update(MessageState.GENERATING);persisted=clock}}
-                    is ChatStreamEvent.Reasoning->Unit
-                    is ChatStreamEvent.RoundEnd->Unit
-                }}
-                repository.finish(request,content.toString(),MessageState.COMPLETE,"",first,System.nanoTime()/1_000_000-started,false)
-                try {
-                    ProactiveScheduler.notify(context)
-                    if(db.proactive().markNotified(request.request.requestId,request.request.roleId,request.request.spaceId)!=1)throw ChatFailure("STORAGE")
-                }catch(_:Exception) {
-                    // The completed encrypted message remains available even if Android rejects a late notification.
-                }
-            }catch(e:CancellationException){withContext(NonCancellable){if(networkStarted)repository.finish(request,content.toString(),MessageState.CANCELLED,"",first,System.nanoTime()/1_000_000-started,false)else repository.discardBeforeNetwork(request)};throw e}
-            catch(e:Exception){val code=(e as? ChatFailure)?.code?:"STORAGE";repository.finish(request,content.toString(),MessageState.FAILED,code,first,System.nanoTime()/1_000_000-started,false)}
-            return true
-        } finally {ModelGenerationGate.release(owner);db.close()}
-    }
-}
-
-class ProactiveJobService:JobService() {
-    @Volatile private var task:Job?=null
-    override fun onStartJob(params:JobParameters):Boolean {
-        val created=CoroutineScope(SupervisorJob()+Dispatchers.IO).launch(start=CoroutineStart.LAZY) {
-            val current=requireNotNull(currentCoroutineContext()[Job])
-            try {ProactiveEngine(applicationContext).runOnce()}
-            finally {
-                val finish=task===current
-                if(finish)task=null
-                if(finish)jobFinished(params,false)
-                ProactiveRuntime.unregister(current)
-            }
+        val builder = Notification.Builder(context,CHANNEL).setSmallIcon(R.drawable.ic_xingyu_notification)
+            .setCategory(Notification.CATEGORY_MESSAGE).setAutoCancel(true).setContentIntent(open)
+        if (ProactivePreferences(context).showDetails()) {
+            builder.setVisibility(Notification.VISIBILITY_PUBLIC).setContentTitle(name)
+                .setContentText(text).setLargeIcon(avatar(name, image))
+                .setStyle(Notification.BigTextStyle().bigText(text))
+        } else {
+            builder.setContentTitle("星语有新消息").setContentText("解锁应用查看").setVisibility(Notification.VISIBILITY_SECRET)
         }
-        task=created
-        if(!ProactiveRuntime.register(RoleAccessScope("*","*"),created)){created.cancel();task=null;return false}
+        manager.notify(if(preview)JOB_ID+1 else JOB_ID,builder.build())
+    }
+}
+
+class ProactiveJobService : JobService() {
+    private val task = AtomicReference<Job?>()
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        val created = CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.LAZY) {
+            ProactiveRuntime.checkContacts(applicationContext, ContactSurface.BACKGROUND)
+        }
+        if (!task.compareAndSet(null, created)) {
+            created.cancel()
+            return false
+        }
+        created.invokeOnCompletion {
+            if (task.compareAndSet(created, null)) jobFinished(params, false)
+        }
         created.start()
         return true
     }
-    override fun onStopJob(params:JobParameters):Boolean {val running=task;task=null;running?.cancel();return false}
+
+    override fun onStopJob(params: JobParameters): Boolean {
+        task.getAndSet(null)?.cancel()
+        return false
+    }
 }

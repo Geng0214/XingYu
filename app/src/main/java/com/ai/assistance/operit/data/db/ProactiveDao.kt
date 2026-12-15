@@ -8,8 +8,19 @@ import com.ai.assistance.operit.data.model.ProactiveRequestEntity
 import com.ai.assistance.operit.data.model.ProactiveRoleSetting
 import kotlinx.coroutines.flow.Flow
 
+private const val LAST_CONTACT_MESSAGE = """
+    SELECT MAX(m.createdAt) FROM messages m
+    JOIN chats c ON m.chatId=c.id JOIN roles r ON c.roleId=r.id
+    WHERE r.id=:roleId AND r.spaceId=:spaceId AND c.id=:chatId
+    AND m.kind IN ('user','assistant') AND m.state='COMPLETE'
+"""
+
 @Dao
 interface ProactiveDao {
+    @Query(LAST_CONTACT_MESSAGE)
+    suspend fun lastContactMessage(roleId: String, spaceId: String, chatId: String): Long?
+    @Query(LAST_CONTACT_MESSAGE)
+    fun observeLastContactMessage(roleId: String, spaceId: String, chatId: String): Flow<Long?>
     @Query("SELECT s.* FROM proactive_role_settings s JOIN roles r ON r.id=s.roleId AND r.spaceId=s.spaceId WHERE s.roleId=:roleId AND s.spaceId=:spaceId LIMIT 1")
     fun observeSetting(roleId:String,spaceId:String):Flow<ProactiveRoleSetting?>
     @Query("SELECT s.* FROM proactive_role_settings s JOIN roles r ON r.id=s.roleId AND r.spaceId=s.spaceId WHERE s.roleId=:roleId AND s.spaceId=:spaceId LIMIT 1")

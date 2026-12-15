@@ -1,0 +1,73 @@
+method_id	qualified_name	role_derived	type_id	code_units	dump_first_line	dump_last_line	view	local_reference
+12156	ApiService.chatCompletions	对话 Retrofit 接口	1697	0	-	-	abstract	browse/1697.html#m12156
+12157	ApiService.chatCompletionsStream	流式对话 Retrofit 接口	1697	0	-	-	abstract	browse/1697.html#m12157
+12158	ApiService.getModels	可用模型 Retrofit 接口	1697	0	-	-	abstract	browse/1697.html#m12158
+12163	BackupService.onStartCommand	聊天备份任务入口	1698	111	356011	356067	linear Java	browse/1698.html#m12163
+12204	ChatCoreService.G0	按时间定位总结边界	1715	161	358893	358981	linear Java	browse/1715.html#m12204
+12206	ChatCoreService.G2	检查总结触发条件	1715	912	364964	365436	linear Java	browse/1715.html#m12206
+12210	ChatCoreService.H2	动态总结任务入口	1715	332	365571	365744	linear Java	browse/1715.html#m12210
+12213	ChatCoreService.I1	流式分块、工具调用与回复事件	1715	63514	365762	398769	register/12213.txt	browse/1715.html#m12213
+12214	ChatCoreService.I2	混合模式后台总结入口	1715	338	400425	400605	linear Java	browse/1715.html#m12214
+12220	ChatCoreService.K0	请求构造、记忆与提示选择	1715	2807	400736	402151	linear Java	browse/1715.html#m12220
+12226	ChatCoreService.L2	用量通知入口	1715	90	402416	402466	linear Java	browse/1715.html#m12226
+12239	ChatCoreService.P	推进未总结边界	1715	160	359423	359508	linear Java	browse/1715.html#m12239
+12299	ChatCoreService.g1	处理 Live2D 表情等消息指令	1715	4412	406992	409170	linear Java	browse/1715.html#m12299
+12346	ChatCoreService.r0	上下文模式选择	1715	44	413922	413947	linear Java	browse/1715.html#m12346
+12364	ChatCoreService.v2	服务对话任务状态与等待	1715	2266	414885	416080	register/12364.txt	browse/1715.html#m12364
+12428	ChatSettingsActivity.I	角色文生图参考配置	1722	454	419413	419628	register/12428.txt	browse/1722.html#m12428
+12466	ChatStatsActivity.<init>	聊天统计匹配规则	1723	53	422211	422237	linear Java	browse/1723.html#m12466
+12488	ChatStatsActivity.onCreate	统计页面创建	1723	776	423866	424231	linear Java	browse/1723.html#m12488
+12848	ILinkService.D0	微信侧主动消息判定	1756	3990	448565	450689	register/12848.txt	browse/1756.html#m12848
+13144	MainActivity.o4	Live2D 表情名称和应用	1766	70	464644	464678	linear Java	browse/1766.html#m13144
+13180	MainActivity.u3	立绘角色与模型路径	1766	474	474579	474801	linear Java	browse/1766.html#m13180
+13241	MemoryEditorActivity.D	记忆编辑器分区写入	1771	462	476883	477115	linear Java	browse/1771.html#m13241
+13260	MemoryManageActivity.J	记忆导出文件名	1773	38	477961	477979	linear Java	browse/1773.html#m13260
+13266	MemoryManageActivity.P	读取导出用 allMemories	1773	3	478231	478233	linear Java	browse/1773.html#m13266
+13275	MemoryManageActivity.Y	构造记忆显示列表	1773	606	478747	479039	linear Java	browse/1773.html#m13275
+13278	MemoryManageActivity.onCreate	初始化正式记忆列表	1773	612	479090	479381	linear Java	browse/1773.html#m13278
+13280	MemoryManageActivity.onResume	恢复页面时刷新列表	1773	38	479431	479449	linear Java	browse/1773.html#m13280
+13287	Message.<init>	消息字段与构造参数	1774	41	479542	479562	linear Java	browse/1774.html#m13287
+13811	Usage.effectiveCachedTokens	有效缓存计数	1822	25	515817	515832	linear Java	browse/1822.html#m13811
+13903	a8.invokeSuspend	主应用用量回调	1842	194	524348	524447	linear Java	browse/1842.html#m13903
+14177	bj.invokeSuspend	外部访问用量回调	1916	402	536656	536913	linear Java	browse/1916.html#m14177
+14331	cc.invokeSuspend	恢复聊天备份	1958	116	543833	543901	linear Java	browse/1958.html#m14331
+14689	d3.invokeSuspend	普通对话请求与兼容设置	2014	974	565252	565747	linear Java	browse/2014.html#m14689
+14778	db.invokeSuspend	手动导出聊天	2031	237	568276	568395	linear Java	browse/2031.html#m14778
+15196	fd0.<init>	暂存记忆命名空间	2141	34	590817	590833	linear Java	browse/2141.html#m15196
+15197	fd0.a	新增暂存记忆	2141	171	590848	590930	linear Java	browse/2141.html#m15197
+15198	fd0.b	清空暂存两组键	2141	22	590944	590955	linear Java	browse/2141.html#m15198
+15200	fd0.d	读取暂存记忆	2141	67	591002	591038	linear Java	browse/2141.html#m15200
+15201	fd0.e	读取暂存原文	2141	67	591052	591088	linear Java	browse/2141.html#m15201
+15696	i00.<init>	正式记忆命名空间	2276	40	622075	622093	linear Java	browse/2276.html#m15696
+15697	i00.a	新增正式记忆与日期文本	2276	152	622128	622201	linear Java	browse/2276.html#m15697
+15700	i00.d	读取正式记忆列表	2276	67	622291	622327	linear Java	browse/2276.html#m15700
+15703	i00.g	置顶标记判定	2276	11	622107	622113	linear Java	browse/2276.html#m15703
+15705	i00.i	写正式记忆列表	2276	28	622540	622556	linear Java	browse/2276.html#m15705
+16364	l.invokeSuspend	后台备份聊天与过期清理	2456	344	660378	660543	linear Java	browse/2456.html#m16364
+16654	mb.invokeSuspend	聊天导入调度	2514	217	671718	671838	linear Java	browse/2514.html#m16654
+16896	ne.invokeSuspend	逐文件读取并累计统计	2574	434	685641	685849	linear Java	browse/2574.html#m16896
+17081	oe.invokeSuspend	合并文件统计和起始日期	2628	1736	695657	696526	linear Java	browse/2628.html#m17081
+17279	pb.invokeSuspend	立即备份	2676	305	713195	713346	linear Java	browse/2676.html#m17279
+17422	q40.call	WebView 命令分派	2714	2022	721514	722392	linear Java	browse/2714.html#m17422
+17485	q60.X	QuickJS 桥对象配置	2718	743	726614	726932	linear Java	browse/2718.html#m17485
+17529	q7.invokeSuspend	动态后台总结协程	2721	4612	727738	730033	register/17529.txt	browse/2721.html#m17529
+17697	r6.invokeSuspend	模型流式请求和结果处理	2773	3462	739541	741286	linear Java	browse/2773.html#m17697
+18001	sg0.invokeSuspend	接收音频、解码和终点判定	2847	337	754386	754564	linear Java	browse/2847.html#m18001
+18167	t6.i	递归对话请求和响应处理	2881	9712	761830	767010	register/18167.txt	browse/2881.html#m18167
+18196	t90.invokeSuspend	指定目标聊天记录和模型请求	2886	1566	769380	770157	register/18196.txt	browse/2886.html#m18196
+18264	tg0.h	流式识别器配置	2901	149	774457	774534	linear Java	browse/2901.html#m18264
+18508	uc0.<clinit>	聊天序列化器初始化	2947	19	784380	784389	linear Java	browse/2947.html#m18508
+18513	uc0.e	拆分超长主历史	2947	278	784494	784628	linear Java	browse/2947.html#m18513
+18514	uc0.f	流式导入、时间戳去重与分片	2947	479	785935	786163	linear Java	browse/2947.html#m18514
+18515	uc0.g	枚举排序分片	2947	125	784642	784704	linear Java	browse/2947.html#m18515
+18518	uc0.j	流式导出与时间戳去重	2947	181	784782	784867	linear Java	browse/2947.html#m18518
+18519	uc0.k	合并多份聊天记录	2947	692	784887	785210	linear Java	browse/2947.html#m18519
+18523	uc0.o	合并会话快照与磁盘历史	2947	1039	786390	786893	linear Java	browse/2947.html#m18523
+18524	uc0.p	分片目录	2947	25	785450	785462	linear Java	browse/2947.html#m18524
+18525	uc0.q	主文件写入	2947	267	785476	785608	linear Java	browse/2947.html#m18525
+18526	uc0.r	分片文件写入	2947	133	785626	785685	linear Java	browse/2947.html#m18526
+18683	v00.invokeSuspend	导出正式记忆为 JSON 数组	2975	149	794612	794687	linear Java	browse/2975.html#m18683
+18932	w00.invokeSuspend	记忆导入后刷新	3029	61	805107	805137	linear Java	browse/3029.html#m18932
+19222	x7.invokeSuspend	混合后台总结与暂存写入	3097	4487	820985	823220	register/19222.txt	browse/3097.html#m19222
+19256	xb.invokeSuspend	聊天合并调度	3106	447	824879	825107	linear Java	browse/3106.html#m19256
+19356	y00.invokeSuspend	导入字符串列表	3135	195	829452	829549	linear Java	browse/3135.html#m19356

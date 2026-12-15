@@ -6,9 +6,9 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.sse.SSE
-import io.ktor.client.request.headers
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpClientTransport
+import io.modelcontextprotocol.kotlin.sdk.shared.Transport
 import io.modelcontextprotocol.kotlin.sdk.types.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -20,26 +20,56 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** Uses the official SDK as in Operit, with a private, destination-bound HTTP client. */
-class RemoteMcpSession(endpoint: String,private val bearer: String?=null,private val timeoutMs: Long=60_000,
-    baseClient: OkHttpClient=OkHttpClient()) : McpSession {
+class RemoteMcpSession(endpoint: String, bearer: String?=null,private val timeoutMs: Long=60_000,
+    baseClient: OkHttpClient=OkHttpClient(), transport: McpTransport = McpTransport.STREAMABLE_HTTP) : McpSession {
     companion object {
         const val MAX_RESPONSE=1024L*1024
         private const val GUARD_SLACK_MS=500L
-        fun normalizeEndpoint(raw: String): String = ServiceEndpoint.parse(raw).toString()
+        fun normalizeEndpoint(raw: String): String = parseEndpoint(raw).toString()
+        private fun parseEndpoint(raw: String): HttpUrl {
+            val url = ServiceEndpoint.parse(raw)
+            // 地址入库后还会用于凭据绑定，规范化后的长度也必须符合相同限制。
+            require(url.toString().length <= ServiceEndpoint.MAX_LENGTH)
+            return url
+        }
+        internal fun validBearer(value: String): Boolean =
+            value.length in 1..8192 && value.all { it.code in 33..126 }
     }
-    private val address=normalizeEndpoint(endpoint)
+    private val address=parseEndpoint(endpoint)
     private val gate=Mutex()
     private var sdk: Client?=null
     private var closed=false
-    private val http: HttpClient
+    private val http: HttpClient?
+    private val connection: Transport
     init {
         require(timeoutMs in 250..300_000)
-        require(bearer==null || (bearer.isNotBlank() && bearer.length<=8192 && bearer.none { it=='\r'||it=='\n' }))
+        require(bearer == null || validBearer(bearer))
+        val sse = when (transport) {
+            McpTransport.STREAMABLE_HTTP -> null
+            McpTransport.HTTP_SSE -> McpSseDestination(address)
+        }
         val secure=baseClient.newBuilder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+            .cache(null).cookieJar(CookieJar.NO_COOKIES).authenticator(Authenticator.NONE)
+            .connectTimeout(minOf(15_000L,timeoutMs),TimeUnit.MILLISECONDS).writeTimeout(timeoutMs,TimeUnit.MILLISECONDS)
             .callTimeout(timeoutMs,TimeUnit.MILLISECONDS).readTimeout(timeoutMs,TimeUnit.MILLISECONDS)
             .addInterceptor { chain->
-                if(chain.request().url.toString()!=address)throw IOException("MCP_DESTINATION")
-                val response=chain.proceed(chain.request())
+                val request = chain.request()
+                val permitted = if (sse == null) request.url == address else sse.permits(request)
+                if (!permitted) throw IOException("MCP_DESTINATION")
+                val outbound = request.newBuilder().removeHeader("Authorization")
+                if (bearer != null) outbound.header("Authorization", "Bearer $bearer")
+                // 503 携带 Retry-After: 0 时，OkHttp 仍可能重发可重复读取的 POST。
+                // 一次工具审批只能提交一次，连同 SDK 发送的请求体一起标成单次使用。
+                val payload = request.body
+                if (request.method == "POST" && payload != null) {
+                    outbound.post(object : RequestBody() {
+                        override fun contentType() = payload.contentType()
+                        override fun contentLength() = payload.contentLength()
+                        override fun isOneShot() = true
+                        override fun writeTo(sink: BufferedSink) = payload.writeTo(sink)
+                    })
+                }
+                val response=chain.proceed(outbound.build())
                 if(response.code in 300..399) { response.close();throw IOException("MCP_REDIRECT") }
                 val failure=when(response.code) {
                     401,403->"AUTH"
@@ -54,13 +84,14 @@ class RemoteMcpSession(endpoint: String,private val bearer: String?=null,private
                     if(body.contentLength()>MAX_RESPONSE) { response.close();throw IOException("MCP_LIMIT") }
                     val source=object:ForwardingSource(body.source()) {
                         var total=0L
-                        val depth=McpJsonDepthGuard(body.contentType()?.subtype=="event-stream")
+                        // HTTP+SSE 的消息在拼完 data 行后逐条检查，入口还包含非 JSON 的 endpoint。
+                        val depth=if(sse==null)McpJsonDepthGuard(body.contentType()?.subtype=="event-stream") else null
                         override fun read(sink:Buffer,byteCount:Long):Long {
                             val start=sink.size
                             val count=super.read(sink,minOf(byteCount,MAX_RESPONSE+1-total))
                             if(count>0)total+=count
                             if(total>MAX_RESPONSE)throw IOException("MCP_LIMIT")
-                            if(count>0) {
+                            if(count>0 && depth!=null) {
                                 val added=Buffer()
                                 sink.copyTo(added,start,count)
                                 while(!added.exhausted())depth.accept(added.readByte().toInt() and 255)
@@ -75,11 +106,22 @@ class RemoteMcpSession(endpoint: String,private val bearer: String?=null,private
                     }).build()
                 }
             }.build()
-        http=HttpClient(OkHttp) {
-            followRedirects=false
-            engine { preconfigured=secure }
-            install(HttpTimeout) { requestTimeoutMillis=timeoutMs;connectTimeoutMillis=minOf(15_000,timeoutMs);socketTimeoutMillis=timeoutMs }
-            install(SSE)
+        if (sse != null) {
+            http = null
+            connection = HttpSseTransport(secure, sse)
+        } else {
+            val sdkHttp=HttpClient(OkHttp) {
+                followRedirects=false
+                engine {
+                    preconfigured=secure
+                    // Ktor 的引擎配置在 preconfigured 之后应用，必须在这里关闭连接重试。
+                    config { retryOnConnectionFailure(false) }
+                }
+                install(HttpTimeout) { requestTimeoutMillis=timeoutMs;connectTimeoutMillis=minOf(15_000,timeoutMs);socketTimeoutMillis=timeoutMs }
+                install(SSE)
+            }
+            http = sdkHttp
+            connection = StreamableHttpClientTransport(sdkHttp, address.toString())
         }
     }
     private suspend fun <T> guarded(block:suspend ()->T):T = try {
@@ -90,37 +132,22 @@ class RemoteMcpSession(endpoint: String,private val bearer: String?=null,private
       catch(e:CancellationException) { throw e }
       catch(e:McpFailure) { throw e }
       catch(e:Exception) {
-          val chain=generateSequence<Throwable>(e){it.cause}.take(12).mapNotNull { it.message }.toList()
-          throw McpFailure(when {
-              chain.any { "MCP_REDIRECT" in it }->"REDIRECT"
-              chain.any { "MCP_DESTINATION" in it }->"DESTINATION"
-              chain.any { "MCP_LIMIT" in it }->"LIMIT"
-              chain.any { "MCP_AUTH" in it }->"AUTH"
-              chain.any { "MCP_RATE_LIMIT" in it }->"RATE_LIMIT"
-              chain.any { "MCP_SESSION_EXPIRED" in it }->"SESSION_EXPIRED"
-              chain.any { "MCP_SERVER" in it }->"SERVER"
-              // 引擎超时被 SDK 包成 McpException 后只剩 InterruptedIOException（SocketTimeoutException 是其子类），
-              // 不再出现 SocketTimeoutException/HttpRequestTimeoutException 本体，不一起认就会误报成 PROTOCOL。
-              generateSequence<Throwable>(e){it.cause}.take(12).any { it is java.io.InterruptedIOException || it is io.ktor.client.plugins.HttpRequestTimeoutException }->"TIMEOUT"
-              else->"PROTOCOL"
-          })
+          // 断流会让 SDK 结束所有未完成请求，保留事件流上实际发生的错误类别。
+          if (connection is HttpSseTransport) connection.failure?.let { throw it }
+          throw mcpFailure(e)
       }
     override suspend fun connect() = gate.withLock {
         check(!closed)
         if(sdk!=null)return@withLock
         val client=Client(Implementation("local-companion","extensions"))
         try {
-            guarded {
-                client.connect(StreamableHttpClientTransport(http,address,requestBuilder={
-                    headers { bearer?.let { append("Authorization","Bearer $it") } }
-                }))
-            }
+            guarded { client.connect(connection) }
             sdk=client
         } catch(e:Exception) {
             closed=true
             // Dispose the failed SDK even when its initialization was cancelled.
             withContext(NonCancellable) {
-                try { withTimeout(2_000){client.close()} } catch(cleanup:Exception) { e.addSuppressed(cleanup) } finally { http.close() }
+                try { withTimeout(2_000){client.close()} } catch(cleanup:Exception) { e.addSuppressed(cleanup) } finally { http?.close() }
             }
             throw e
         }
@@ -165,8 +192,26 @@ class RemoteMcpSession(endpoint: String,private val bearer: String?=null,private
         if(closed)return@withLock
         closed=true
         val current=sdk;sdk=null
-        try { if(current!=null)guarded { current.close() } } finally { http.close() }
+        try { if(current!=null)guarded { current.close() } } finally { http?.close() }
     }
+}
+
+internal fun mcpFailure(error: Exception): McpFailure {
+    val causes=generateSequence<Throwable>(error){it.cause}.take(12).toList()
+    causes.filterIsInstance<McpFailure>().firstOrNull()?.let { return it }
+    val chain=causes.mapNotNull { it.message }
+    return McpFailure(when {
+        chain.any { "MCP_REDIRECT" in it }->"REDIRECT"
+        chain.any { "MCP_DESTINATION" in it }->"DESTINATION"
+        chain.any { "MCP_LIMIT" in it }->"LIMIT"
+        chain.any { "MCP_AUTH" in it }->"AUTH"
+        chain.any { "MCP_RATE_LIMIT" in it }->"RATE_LIMIT"
+        chain.any { "MCP_SESSION_EXPIRED" in it }->"SESSION_EXPIRED"
+        chain.any { "MCP_SERVER" in it }->"SERVER"
+        // SDK 包装引擎超时后可能只保留 InterruptedIOException。
+        causes.any { it is java.io.InterruptedIOException || it is io.ktor.client.plugins.HttpRequestTimeoutException }->"TIMEOUT"
+        else->"PROTOCOL"
+    })
 }
 
 /** Bound nesting before SDK deserialization. SSE metadata is not JSON and must not alter quote state. */

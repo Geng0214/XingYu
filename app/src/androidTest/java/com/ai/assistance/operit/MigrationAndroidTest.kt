@@ -5,6 +5,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ai.assistance.operit.data.db.AppDatabase
+import com.ai.assistance.operit.data.model.CatBreed
+import com.ai.assistance.operit.data.model.RoomPet
 import com.ai.assistance.operit.data.security.CredentialVault
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
@@ -45,7 +47,9 @@ class MigrationAndroidTest {
     }
     @Test fun preservesEncryptedVersionOneDataAndRejectsBrokenOwnership()=runBlocking {
         System.loadLibrary("sqlcipher")
-        for((legacyVersion,orphan) in listOf(1 to false,1 to true,2 to false,3 to false,4 to false,5 to false,6 to false,7 to false,8 to false,9 to false,10 to false,11 to false,12 to false,13 to false,14 to false,15 to false,16 to false,17 to false,18 to false,19 to false,20 to false,21 to false,22 to false,23 to false,24 to false,25 to false,26 to false,27 to false,28 to false,29 to false,30 to false,31 to false,32 to false,33 to false,34 to false)) {
+        val latestVersion=AppDatabase.schemaMigrations.last().endVersion
+        val legacyCases=listOf(1 to true)+(1 until latestVersion).map {it to false}
+        for((legacyVersion,orphan) in legacyCases) {
             val name="migration-"+UUID.randomUUID()+".db"
             val key=ByteArray(32).also { SecureRandom().nextBytes(it) }
             val vault=CredentialVault(context)
@@ -77,35 +81,15 @@ class MigrationAndroidTest {
                                 db.execSQL("INSERT INTO extension_tools VALUES ('existing-extension','echo','existing-description','{}')")
                                 db.execSQL("INSERT INTO role_tool_grants VALUES ('default','frozen-space','existing-extension','echo',1,3)")
                             }
-                            if(legacyVersion>=6)AppDatabase.MIGRATION_5_6.migrate(db)
-                            if(legacyVersion>=7)AppDatabase.MIGRATION_6_7.migrate(db)
-                            if(legacyVersion>=8)AppDatabase.MIGRATION_7_8.migrate(db)
-                            if(legacyVersion>=9)AppDatabase.MIGRATION_8_9.migrate(db)
-                            if(legacyVersion>=10)AppDatabase.MIGRATION_9_10.migrate(db)
-                            if(legacyVersion>=11)AppDatabase.MIGRATION_10_11.migrate(db)
-                            if(legacyVersion>=12)AppDatabase.MIGRATION_11_12.migrate(db)
-                            if(legacyVersion>=13)AppDatabase.MIGRATION_12_13.migrate(db)
-                            if(legacyVersion>=14)AppDatabase.MIGRATION_13_14.migrate(db)
-                            if(legacyVersion>=15)AppDatabase.MIGRATION_14_15.migrate(db)
-                            if(legacyVersion>=16)AppDatabase.MIGRATION_15_16.migrate(db)
-                            if(legacyVersion>=17)AppDatabase.MIGRATION_16_17.migrate(db)
-                            if(legacyVersion>=18)AppDatabase.MIGRATION_17_18.migrate(db)
-                            if(legacyVersion>=19)AppDatabase.MIGRATION_18_19.migrate(db)
-                            if(legacyVersion>=20)AppDatabase.MIGRATION_19_20.migrate(db)
-                            if(legacyVersion>=21)AppDatabase.MIGRATION_20_21.migrate(db)
-                            if(legacyVersion>=22)AppDatabase.MIGRATION_21_22.migrate(db)
-                            if(legacyVersion>=23)AppDatabase.MIGRATION_22_23.migrate(db)
-                            if(legacyVersion>=24)AppDatabase.MIGRATION_23_24.migrate(db)
-                            if(legacyVersion>=25)AppDatabase.MIGRATION_24_25.migrate(db)
-                            if(legacyVersion>=26)AppDatabase.MIGRATION_25_26.migrate(db)
-                            if(legacyVersion>=27)AppDatabase.MIGRATION_26_27.migrate(db)
-                            if(legacyVersion>=28)AppDatabase.MIGRATION_27_28.migrate(db)
-                            if(legacyVersion>=29)AppDatabase.MIGRATION_28_29.migrate(db)
-                            if(legacyVersion>=30)AppDatabase.MIGRATION_29_30.migrate(db)
-                            if(legacyVersion>=31)AppDatabase.MIGRATION_30_31.migrate(db)
-                            if(legacyVersion>=32)AppDatabase.MIGRATION_31_32.migrate(db)
-                            if(legacyVersion>=33)AppDatabase.MIGRATION_32_33.migrate(db)
-                            if(legacyVersion>=34)AppDatabase.MIGRATION_33_34.migrate(db)
+                            AppDatabase.schemaMigrations.filter {it.startVersion>=5&&it.endVersion<=legacyVersion}
+                                .forEach {it.migrate(db)}
+                            if (legacyVersion == 44) {
+                                db.execSQL("INSERT INTO pet_space VALUES (1,'小满','SUN',100,101,102,103)")
+                            }
+                            if (legacyVersion == 43) {
+                                db.execSQL("INSERT INTO home_world VALUES ('old','retired','retired',1,1,2)")
+                                db.execSQL("INSERT INTO home_events VALUES ('act','old',0,'retired','old',2)")
+                            }
                             val schema=JSONObject(instrumentation.context.assets.open("com.ai.assistance.operit.data.db.AppDatabase/$legacyVersion.json").bufferedReader().use { it.readText() })
                             db.execSQL("UPDATE room_master_table SET identity_hash=? WHERE id=42",arrayOf(schema.getJSONObject("database").getString("identityHash")))
                         }
@@ -113,12 +97,15 @@ class MigrationAndroidTest {
                 helper.writableDatabase;helper.close()
             }
             val db=Room.databaseBuilder(context,AppDatabase::class.java,name).openHelperFactory(SupportOpenHelperFactory(key.copyOf()))
-                .addMigrations(AppDatabase.MIGRATION_1_2,AppDatabase.MIGRATION_2_3,AppDatabase.MIGRATION_3_4,AppDatabase.MIGRATION_4_5,AppDatabase.MIGRATION_5_6,AppDatabase.MIGRATION_6_7,AppDatabase.MIGRATION_7_8,AppDatabase.MIGRATION_8_9,AppDatabase.MIGRATION_9_10,AppDatabase.MIGRATION_10_11,AppDatabase.MIGRATION_11_12,AppDatabase.MIGRATION_12_13,AppDatabase.MIGRATION_13_14,AppDatabase.MIGRATION_14_15,AppDatabase.MIGRATION_15_16,AppDatabase.MIGRATION_16_17,AppDatabase.MIGRATION_17_18,AppDatabase.MIGRATION_18_19,AppDatabase.MIGRATION_19_20,AppDatabase.MIGRATION_20_21,AppDatabase.MIGRATION_21_22,AppDatabase.MIGRATION_22_23,AppDatabase.MIGRATION_23_24,AppDatabase.MIGRATION_24_25,AppDatabase.MIGRATION_25_26,AppDatabase.MIGRATION_26_27,AppDatabase.MIGRATION_27_28,AppDatabase.MIGRATION_28_29,AppDatabase.MIGRATION_29_30,AppDatabase.MIGRATION_30_31,AppDatabase.MIGRATION_31_32,AppDatabase.MIGRATION_32_33,AppDatabase.MIGRATION_33_34,AppDatabase.MIGRATION_34_35).build()
+                .addMigrations(*AppDatabase.schemaMigrations.toTypedArray()).build()
             try {
                 if(orphan) {
-                    var rejected=false
-                    try { db.dao().role("default") } catch(_:Exception) { rejected=true }
-                    assertTrue("Orphan ownership must reject upgrade",rejected)
+                    try {
+                        db.dao().role("default")
+                        fail("Orphan ownership must reject upgrade")
+                    } catch(e:IllegalStateException) {
+                        assertEquals("Invalid chat ownership",e.message)
+                    }
                 } else {
                     val role=db.dao().role("default")!!
                     assertEquals(7,role.version.toInt());assertEquals("persona",role.prompt)
@@ -156,8 +143,14 @@ class MigrationAndroidTest {
                     assertTrue(db.dao().historyVoices(role.id,role.spaceId,"chat").isEmpty())
                     assertTrue(db.dao().messageReactions(role.id,role.spaceId,"chat").first().isEmpty())
                     assertTrue(db.scheduled().messages(role.id,role.spaceId).first().isEmpty())
-                    assertEquals(35,db.openHelper.readableDatabase.version)
-                    assertNull(db.home().home())
+                    assertEquals(latestVersion,db.openHelper.readableDatabase.version)
+                    if (legacyVersion == 44) {
+                        assertEquals(RoomPet(1L, "小满", CatBreed.SUN, 100L, 101L, 102L, 103L), db.petSpace().current())
+                    } else assertNull(db.petSpace().current())
+                    assertNull(db.petSpace().yard())
+                    db.openHelper.readableDatabase.query(
+                        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('home_world','home_events')"
+                    ).use { assertFalse(it.moveToFirst()) }
                     assertEquals(secret,vault.read(db.dao().config("config")!!.credentialRef,endpoint))
                     assertEquals("existing-title",db.dao().chat(role.id,role.spaceId,"chat")!!.title)
                     assertEquals(legacyVersion>=4,db.dao().chat(role.id,role.spaceId,"chat")!!.pinned)

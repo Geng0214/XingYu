@@ -14,36 +14,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -102,49 +92,62 @@ internal fun ThemeHeaderArtwork(artwork: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BuiltinThemePreview(plugin: BuiltinThemePlugin) {
+private fun ThemePluginPreview(
+    colors: androidx.compose.material3.ColorScheme,
+    font: CompanionFontFamily,
+    corners: CompanionCornerStyle,
+    icons: CompanionIconAppearance,
+    artwork: Int?,
+    backdrop: CompanionBackdrop? = null
+) {
     // Draw the real app controls with the selected theme tokens so the preview cannot drift like the old concept artwork.
     MaterialTheme(
-        colorScheme = plugin.palette.colors(dark = plugin.mode.isDark),
-        typography = MaterialTheme.typography.withFontFamily(plugin.font.family),
-        shapes = MaterialTheme.shapes.withCornerStyle(plugin.corners)
+        colorScheme = colors,
+        typography = MaterialTheme.typography.withFontFamily(font.family),
+        shapes = MaterialTheme.shapes.withCornerStyle(corners)
     ) {
-        CompositionLocalProvider(LocalCompanionIconAppearance provides plugin.icons) {
+        CompositionLocalProvider(LocalCompanionIconAppearance provides icons) {
             Surface(
                 modifier = Modifier.fillMaxWidth().height(218.dp+88.dp*(LocalDensity.current.fontScale-1f).coerceAtLeast(0f)),
                 shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.background
+                color = if (backdrop == null) MaterialTheme.colorScheme.background else Color.Transparent
             ) {
-                Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxWidth().height(if (plugin.artwork == null) 56.dp else 68.dp)) {
-                        plugin.artwork?.let { ThemeHeaderArtwork(it, Modifier.fillMaxSize()) }
-                        Text("聊天", Modifier.align(Alignment.Center), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Row(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            // Keep the preview header controls in the same positions as the chat list.
-                            listOf(Icons.Default.Search, Icons.Default.Add).forEach { icon ->
-                                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                    ThemedIcon(icon, null, Modifier.size(24.dp))
+                Box(Modifier.fillMaxSize()) {
+                    // 玻璃外观的预览必须连背景图一起画，否则半透明表面只剩一块灰底。
+                    backdrop?.let { CompanionGlassBackdrop(it, colors.background.luminance() < 0.5f) }
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxWidth().height(if (artwork == null) 56.dp else 68.dp)) {
+                            artwork?.let { ThemeHeaderArtwork(it, Modifier.fillMaxSize()) }
+                            Text("聊天", Modifier.align(Alignment.Center), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Row(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                // Keep the preview header controls in the same positions as the chat list.
+                                listOf(Icons.Default.Search, Icons.Default.Add).forEach { icon ->
+                                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                        ThemedIcon(icon, null, Modifier.size(24.dp))
+                                    }
                                 }
                             }
                         }
-                    }
-                    Spacer(Modifier.height(9.dp))
-                    Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        RoleAvatar("初见","theme-preview",42.dp)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("初见", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                            Text("你好呀，今天过得怎么样？", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Spacer(Modifier.height(9.dp))
+                        Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            RoleAvatar("初见","theme-preview",42.dp)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("初见", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                                Text("你好呀，今天过得怎么样？", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                            Text("12:30", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text("12:30", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                        Row(Modifier.fillMaxWidth().height(48.dp+14.dp*(LocalDensity.current.fontScale-1f).coerceAtLeast(0f)), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-                            PreviewNavigationItem(Icons.AutoMirrored.Filled.Chat, "聊天", selected = true)
-                            PreviewNavigationItem(Icons.Default.Home, "家园")
-                            PreviewNavigationItem(Icons.Default.Event, "日程")
-                            PreviewNavigationItem(Icons.Default.Settings, "设置")
+                        Spacer(Modifier.height(8.dp))
+                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                            Row(Modifier.fillMaxWidth().height(48.dp+14.dp*(LocalDensity.current.fontScale-1f).coerceAtLeast(0f)), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+                                CompanionDockDestination.entries.forEach { destination ->
+                                    PreviewNavigationItem(
+                                        LocalCompanionIconAppearance.current.navigationIcon(destination),
+                                        destination.title, selected = destination == CompanionDockDestination.CHAT
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -169,75 +172,100 @@ private fun PreviewNavigationItem(imageVector: androidx.compose.ui.graphics.vect
 }
 
 @Composable
-internal fun PluginLibraryPage(state:CompanionState,vm:CompanionViewModel,activeThemeId:String?,onOpenTheme:()->Unit,onApplyTheme:(BuiltinThemePlugin)->Unit,showPageHeader:Boolean=true) {
-    var category by rememberSaveable { mutableStateOf("themes") }
-    if(category=="tools") {
-        ExtensionPage(state,vm,onBack={category="themes"})
-        return
-    }
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(start=22.dp,end=22.dp,top=if(showPageHeader)18.dp else 8.dp,bottom=12.dp)) {
-            if(showPageHeader) {
-                Text("插件",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                Text("管理应用外观和角色可用的工具扩展。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun ApplicationThemes(
+    activeThemeId: String?,
+    onOpenTheme: () -> Unit,
+    onApplyTheme: (BuiltinThemePlugin) -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Card(shape=RoundedCornerShape(22.dp),modifier=Modifier.fillMaxWidth()) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // The edit action gets its own row at large text sizes; three columns squeezed the description into broken fragments.
+            if(maxWidth<480.dp&&LocalDensity.current.fontScale>=1.3f) {
+                Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        ThemedIcon(Icons.Default.Palette,null,Modifier.size(30.dp))
+                        Text("自定义应用主题",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+                    }
+                    Text("调整全局配色、字体、图标和圆角。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick=onOpenTheme,modifier=Modifier.align(Alignment.End)) { Text("编辑") }
+                }
+            } else {
+            Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                androidx.compose.material3.Icon(Icons.Default.Palette,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(30.dp))
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text("自定义应用主题",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                    Text("调整全局配色、字体、图标和圆角。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Button(onClick=onOpenTheme) { Text("编辑") }
             }
-            Row(Modifier.padding(top=if(showPageHeader)14.dp else 0.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                FilterChip(category=="themes",{category="themes"},label={Text("应用主题")},leadingIcon={androidx.compose.material3.Icon(Icons.Default.Palette,null)})
-                FilterChip(category=="tools",{category="tools"},label={Text("工具扩展")},leadingIcon={androidx.compose.material3.Icon(Icons.Default.Extension,null)})
+            }
             }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        Text("内置主题",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+        Text("选择“应用”后，主界面、导航、卡片和聊天气泡会一起切换。",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        builtinThemePlugins.forEach {plugin->
             Card(shape=RoundedCornerShape(22.dp),modifier=Modifier.fillMaxWidth()) {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                // The edit action gets its own row at large text sizes; three columns squeezed the description into broken fragments.
-                if(maxWidth<480.dp&&LocalDensity.current.fontScale>=1.3f) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                            ThemedIcon(Icons.Default.Palette,null,Modifier.size(30.dp))
-                            Text("自定义应用主题",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
-                        }
-                        Text("调整全局配色、字体、图标和圆角。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(onClick=onOpenTheme,modifier=Modifier.align(Alignment.End)) { Text("编辑") }
-                    }
-                } else {
-                Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                    androidx.compose.material3.Icon(Icons.Default.Palette,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(30.dp))
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        Text("自定义应用主题",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-                        Text("调整全局配色、字体、图标和圆角。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Button(onClick=onOpenTheme) { Text("编辑") }
-                }
-                }
-                }
-            }
-            Text("内置主题",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
-            Text("选择“应用”后，主界面、导航、卡片和聊天气泡会一起切换。",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            builtinThemePlugins.forEach {plugin->
-                Card(shape=RoundedCornerShape(22.dp),modifier=Modifier.fillMaxWidth()) {
-                    Column {
-                        Box(Modifier.fillMaxWidth().padding(10.dp)) { BuiltinThemePreview(plugin) }
-                        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Row {
-                                Column(Modifier.weight(1f)) {
-                                    Text(plugin.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
-                                    Text(plugin.tagline,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-                                }
-                                if(activeThemeId==plugin.id)androidx.compose.material3.Icon(Icons.Default.CheckCircle,"已应用",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.primary)
+                Column {
+                    Box(Modifier.fillMaxWidth().padding(10.dp)) { ThemePluginPreview(plugin.palette.colors(plugin.mode.isDark),plugin.font,plugin.corners,plugin.icons,plugin.artwork) }
+                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Row {
+                            Column(Modifier.weight(1f)) {
+                                Text(plugin.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                                Text(plugin.tagline,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
                             }
-                            Text(plugin.description,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
-                                Button(enabled=activeThemeId!=plugin.id,onClick={onApplyTheme(plugin)},modifier=Modifier.semantics {
-                                    contentDescription=if(activeThemeId==plugin.id)"${plugin.name}已应用"else"应用${plugin.name}"
-                                }) {
-                                    Text(if(activeThemeId==plugin.id)"已应用" else "应用主题")
-                                }
+                            if(activeThemeId==plugin.id)androidx.compose.material3.Icon(Icons.Default.CheckCircle,"已应用",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.primary)
+                        }
+                        Text(plugin.description,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+                            Button(enabled=activeThemeId!=plugin.id,onClick={onApplyTheme(plugin)},modifier=Modifier.semantics {
+                                contentDescription=if(activeThemeId==plugin.id)"${plugin.name}已应用"else"应用${plugin.name}"
+                            }) {
+                                Text(if(activeThemeId==plugin.id)"已应用" else "应用主题")
                             }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
         }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+internal fun AppearancePlugins(
+    appearancePlugins: List<AppearancePluginSpec>,
+    activeAppearanceId: String?,
+    onApplyAppearance: (AppearancePluginSpec) -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("每款外观自带浅色与深色配色、聊天气泡，以及页眉插画或整屏背景图，应用后同样作用于主界面、导航和聊天。",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        appearancePlugins.forEach {plugin->
+            Card(shape=RoundedCornerShape(22.dp),modifier=Modifier.fillMaxWidth()) {
+                Column {
+                    Box(Modifier.fillMaxWidth().padding(10.dp)) { ThemePluginPreview(plugin.colors(plugin.mode.isDark),plugin.font,plugin.corners,plugin.icons,plugin.artwork,plugin.backdrop) }
+                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Row {
+                            Column(Modifier.weight(1f)) {
+                                Text(plugin.name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                                Text(plugin.tagline,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+                            }
+                            if(activeAppearanceId==plugin.id)androidx.compose.material3.Icon(Icons.Default.CheckCircle,"已应用",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.primary)
+                        }
+                        Text(plugin.description,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+                            Button(enabled=activeAppearanceId!=plugin.id,onClick={onApplyAppearance(plugin)},modifier=Modifier.semantics {
+                                contentDescription=if(activeAppearanceId==plugin.id)"${plugin.name}已应用"else"应用${plugin.name}"
+                            }) {
+                                Text(if(activeAppearanceId==plugin.id)"已应用" else "应用外观")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
     }
 }

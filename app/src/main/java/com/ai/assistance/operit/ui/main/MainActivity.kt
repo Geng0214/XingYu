@@ -1,6 +1,7 @@
 package com.ai.assistance.operit.ui.main
 
 import com.ai.assistance.operit.ui.main.ThemedIcon as Icon
+import com.ai.assistance.operit.ui.main.CompanionDockDestination as Dock
 
 import android.content.Context
 import android.os.Build
@@ -12,38 +13,32 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.ViewModelProvider
 import com.ai.assistance.operit.data.model.*
 
 class MainActivity : ComponentActivity() {
-    private val homeEngineDelegate=lazy {HomeGodotHost(this)}
-    internal val homeEngine by homeEngineDelegate
     private lateinit var companion:CompanionViewModel
     private lateinit var authentication:PrivacyAuthenticator
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,63 +59,66 @@ class MainActivity : ComponentActivity() {
     override fun onResume(){super.onResume();if(::companion.isInitialized)companion.privacy.resumed(authentication.deviceSecure())}
     override fun onPause(){if(::companion.isInitialized){companion.stopPlay();companion.stopAudioForBackground();companion.privacy.stopped()};super.onPause()}
     override fun onStop(){if(::companion.isInitialized)companion.privacy.stopped();super.onStop()}
-    override fun onConfigurationChanged(newConfig:android.content.res.Configuration){super.onConfigurationChanged(newConfig);if(homeEngineDelegate.isInitialized())homeEngine.configuration(newConfig)}
-    override fun onDestroy(){if(::authentication.isInitialized)authentication.dispose();if(homeEngineDelegate.isInitialized())homeEngine.destroy();super.onDestroy()}
+    override fun onDestroy(){if(::authentication.isInitialized)authentication.dispose();super.onDestroy()}
 }
 
-internal data class FileActions(val importRole:()->Unit,val exportRole:()->Unit,val importToolPkg:()->Unit,val importBackup:()->Unit,val exportBackup:()->Unit,val importWorldbook:()->Unit,val exportWorldbook:()->Unit,val importChatLog:()->Unit,val exportChatLog:()->Unit)
+internal data class FileActions(val importRole:()->Unit,val exportRole:()->Unit,val importToolPkg:()->Unit,val importBackup:()->Unit,val exportBackup:()->Unit,val importWorldbook:()->Unit,val exportWorldbook:()->Unit,val importChatLog:()->Unit,val exportChatLog:()->Unit,
+    val importAiyu:()->Unit,val exportAiyu:(RoleAccessScope,AiyuExport)->Unit)
 internal val LocalFileActions=staticCompositionLocalOf<FileActions>{error("Missing file picker host")}
 
 @Composable
 private fun RowScope.DockNavigationBarDestinations(
-    visible:List<CompanionDockDestination>,
-    hidden:List<CompanionDockDestination>,
-    selectedTab:Int,
-    iconAppearance:CompanionIconAppearance,
-    onSelect:(Int)->Unit,
-    onMore:()->Unit
+    selectedTab: Dock,
+    iconAppearance: CompanionIconAppearance,
+    onSelect: (Dock) -> Unit
 ) {
-    visible.forEach {destination->
+    Dock.entries.forEach { destination ->
         NavigationBarItem(
-            selected=selectedTab==destination.tab,
-            onClick={onSelect(destination.tab)},
+            selected=selectedTab==destination,
+            onClick={onSelect(destination)},
+            alwaysShowLabel=true,
             label={Text(destination.title)},
-            icon={Icon(iconAppearance.navigationIcon(destination.iconIndex),null)}
-        )
-    }
-    if(hidden.isNotEmpty()) {
-        NavigationBarItem(
-            selected=hidden.any {it.tab==selectedTab},
-            onClick=onMore,
-            label={Text("更多")},
-            icon={Icon(Icons.Default.MoreHoriz,null)}
+            icon={Icon(iconAppearance.navigationIcon(destination),null,Modifier.size(24.dp))}
         )
     }
 }
 
+/** 玻璃外观的悬浮胶囊导航：整条浮在背景图上，选中项是一枚圆角胶囊。 */
 @Composable
-private fun ColumnScope.DockNavigationRailDestinations(
-    visible:List<CompanionDockDestination>,
-    hidden:List<CompanionDockDestination>,
-    selectedTab:Int,
-    iconAppearance:CompanionIconAppearance,
-    onSelect:(Int)->Unit,
-    onMore:()->Unit
+private fun GlassPillDock(
+    selectedTab: Dock,
+    iconAppearance: CompanionIconAppearance,
+    onSelect: (Dock) -> Unit
 ) {
-    visible.forEach {destination->
-        NavigationRailItem(
-            selected=selectedTab==destination.tab,
-            onClick={onSelect(destination.tab)},
-            label={Text(destination.title)},
-            icon={Icon(iconAppearance.navigationIcon(destination.iconIndex),null)}
-        )
+    Box(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),contentAlignment=Alignment.Center) {
+        Surface(
+            shape=RoundedCornerShape(34.dp),
+            color=MaterialTheme.colorScheme.surface,
+            border=BorderStroke(1.dp,glassHairline(companionIsDark())),
+            shadowElevation=10.dp
+        ) {
+            Row(Modifier.padding(6.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalAlignment=Alignment.CenterVertically) {
+                Dock.entries.forEach {destination->
+                    GlassDockItem(selectedTab==destination,destination.title,iconAppearance.navigationIcon(destination)){onSelect(destination)}
+                }
+            }
+        }
     }
-    if(hidden.isNotEmpty()) NavigationRailItem(
-        selected=hidden.any {it.tab==selectedTab},
-        onClick=onMore,
-        label={Text("更多")},
-        icon={Icon(Icons.Default.MoreHoriz,null)}
-    )
+}
+
+@Composable
+private fun RowScope.GlassDockItem(selected:Boolean,title:String,icon:ImageVector,onClick:()->Unit) {
+    val colors=MaterialTheme.colorScheme
+    val container by animateColorAsState(if(selected) colors.primary else Color.Transparent,label="dockContainer")
+    val content by animateColorAsState(if(selected) colors.onPrimary else colors.onSurfaceVariant,label="dockContent")
+    Column(
+        Modifier.weight(1f).heightIn(min=48.dp).clip(RoundedCornerShape(26.dp)).background(container).clickable(onClick=onClick).padding(horizontal=2.dp,vertical=8.dp),
+        horizontalAlignment=Alignment.CenterHorizontally,
+        verticalArrangement=Arrangement.spacedBy(2.dp)
+    ) {
+        Icon(icon,null,Modifier.size(22.dp),tint=content)
+        Text(title,style=MaterialTheme.typography.labelSmall,color=content,maxLines=1)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -137,6 +135,7 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
     val readingFilePicker=rememberLauncherForActivityResult(LocalImagePicker()){uri->vm.receiveExternalResult{vm.readReadingFile(uri)}}
     val musicPicker=rememberLauncherForActivityResult(LocalImagePicker()){uri->vm.receiveExternalResult{vm.readMusic(uri)}}
     val stickerPicker=rememberLauncherForActivityResult(LocalImagePicker()){uri->vm.receiveExternalResult{vm.readSticker(uri)}}
+    val stickerPackPicker = rememberAiyuStickerPicker(vm.aiyuStickerImports)
     val roleImporter=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->vm.receiveExternalResult{if(uri!=null)vm.readTemplate(uri)}}
     val themeImporter=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->vm.receiveExternalResult{vm.readCompanionTheme(uri)}}
     val roleExporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->vm.receiveExternalResult{vm.writeTemplate(uri)}}
@@ -146,6 +145,12 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
     val worldbookImporter=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->vm.receiveExternalResult{vm.readWorldbookTemplate(uri)}}
     val worldbookExporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->vm.receiveExternalResult{vm.writeWorldbookTemplate(uri)}}
     val chatLogImporter=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->vm.receiveExternalResult{if(uri!=null)vm.readChatLog(uri)}}
+    val aiyuImporter=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
+        if(uris.isNotEmpty()) vm.receiveExternalResult { vm.readAiyu(uris) }
+    }
+    val aiyuExporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
+        vm.receiveExternalResult { vm.writeAiyu(uri) }
+    }
     val chatLogExporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){uri->vm.receiveExternalResult{if(uri!=null)vm.writeChatLog(uri)}}
     val messageTextExporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(MessageExportFormat.TEXT.mimeType)){uri->vm.receiveExternalResult{vm.writeMessageExport(uri)}}
     val messageMarkdownExporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(MessageExportFormat.MARKDOWN.mimeType)){uri->vm.receiveExternalResult{vm.writeMessageExport(uri)}}
@@ -153,26 +158,31 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
     val files=FileActions({roleImporter.launch(arrayOf("application/json","text/plain"))},{roleExporter.launch("companion-role.json")},{toolImporter.launch(arrayOf("*/*"))},
         {backupImporter.launch(arrayOf("*/*"))},{backupExporter.launch("companion-${java.time.LocalDate.now()}.cbackup")},
         {worldbookImporter.launch(arrayOf("application/json","text/plain"))},{worldbookExporter.launch("companion-worldbook.json")},
-        {chatLogImporter.launch(arrayOf("*/*"))},{chatLogExporter.launch("companion-chat-${java.time.LocalDate.now()}.jsonl")})
+        {chatLogImporter.launch(arrayOf("*/*"))},{chatLogExporter.launch("companion-chat-${java.time.LocalDate.now()}.jsonl")},
+        {aiyuImporter.launch(arrayOf("*/*"))},{scope,type->
+            vm.beginAiyuExport(scope,type)
+            aiyuExporter.launch("星语-${type.label}-${java.time.LocalDate.now()}.json")
+        })
     LaunchedEffect(privacy.canAccess,state.ready,state.working){if(privacy.canAccess&&state.ready&&!state.working)vm.privacyOpened()}
     val context=LocalContext.current
     val activity=context as? ComponentActivity
     val preferences=remember(context){context.getSharedPreferences("companion-ui",Context.MODE_PRIVATE)}
-    var savedDock by remember(preferences) { mutableStateOf(CompanionDockConfig.read(preferences)) }
-    var previewDock by remember { mutableStateOf<CompanionDockConfig?>(null) }
-    var moreDockOpen by rememberSaveable { mutableStateOf(false) }
-    DisposableEffect(preferences) {
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
-            if (key == CompanionDockConfig.ORDER_KEY || key == CompanionDockConfig.VISIBLE_KEY) {
-                savedDock = CompanionDockConfig.read(sharedPreferences)
-            }
-        }
-        preferences.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    val appearancePlugins=remember(context){AppearancePluginCatalog.load(context.assets)}
+    val defaultAppearance=appearancePlugins.first { it.id==AppearancePluginCatalog.DEFAULT_ID }
+    // 用户明确换掉外观（内置配色、主题或自定义主题）时以保存的选择为准；只在编辑器里改过显示令牌时仍使用默认外观。
+    val replacedAppearance=remember(preferences) {
+        preferences.contains("app-palette")||preferences.contains("app-theme-plugin")||preferences.getBoolean("app-custom-theme-active",false)
+    }
+    // 编辑器保存过显示令牌后，重启必须沿用它们，否则用户改的明暗模式会在下次启动时被默认外观覆盖。
+    val savedDisplayTokens=remember(preferences) {
+        preferences.contains("app-theme-mode")||preferences.contains("app-font-scale")||preferences.contains("app-font-family")
+            ||preferences.contains("app-icon-appearance")||preferences.contains("app-corner-style")
     }
     var appliedPalette by remember { mutableStateOf(CompanionPalette.fromKey(preferences.getString("app-palette",null))) }
     var previewPalette by remember { mutableStateOf<CompanionPalette?>(null) }
-    var appliedThemeMode by remember { mutableStateOf(CompanionThemeMode.fromKey(preferences.getString("app-theme-mode",CompanionThemeMode.DAY.key))) }
+    var appliedThemeMode by remember {
+        mutableStateOf(if(savedDisplayTokens) CompanionThemeMode.fromKey(preferences.getString("app-theme-mode",CompanionThemeMode.DAY.key)) else defaultAppearance.mode)
+    }
     var previewThemeMode by remember { mutableStateOf<CompanionThemeMode?>(null) }
     var appliedCustomTheme by remember {
         mutableStateOf(preferences.getString("app-custom-theme",null)?.let { CompanionThemeCodec.decode(it.toByteArray(Charsets.UTF_8)) })
@@ -181,25 +191,28 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
     var previewCustomTheme by remember { mutableStateOf<CompanionThemeSpec?>(null) }
     var appliedFontScale by remember {
         val savedKey = preferences.getString("app-font-scale", CompanionFontScale.SYSTEM.key)
-        mutableStateOf(CompanionFontScale.entries.first { it.key == savedKey })
+        mutableStateOf(if(savedDisplayTokens) CompanionFontScale.entries.first { it.key == savedKey } else defaultAppearance.scale)
     }
     var previewFontScale by remember { mutableStateOf<CompanionFontScale?>(null) }
     var appliedFontFamily by remember {
         val savedKey = preferences.getString("app-font-family", CompanionFontFamily.SYSTEM.key)
-        mutableStateOf(CompanionFontFamily.entries.first { it.key == savedKey })
+        mutableStateOf(if(savedDisplayTokens) CompanionFontFamily.entries.first { it.key == savedKey } else defaultAppearance.font)
     }
     var previewFontFamily by remember { mutableStateOf<CompanionFontFamily?>(null) }
     var appliedIconAppearance by remember {
         val savedKey = preferences.getString("app-icon-appearance", CompanionIconAppearance.FILLED.key)
-        mutableStateOf(CompanionIconAppearance.entries.first { it.key == savedKey })
+        mutableStateOf(if(savedDisplayTokens) CompanionIconAppearance.entries.first { it.key == savedKey } else defaultAppearance.icons)
     }
     var previewIconAppearance by remember { mutableStateOf<CompanionIconAppearance?>(null) }
     var appliedCornerStyle by remember {
         val savedKey = preferences.getString("app-corner-style", CompanionCornerStyle.SYSTEM.key)
-        mutableStateOf(CompanionCornerStyle.entries.first { it.key == savedKey })
+        mutableStateOf(if(savedDisplayTokens) CompanionCornerStyle.entries.first { it.key == savedKey } else defaultAppearance.corners)
     }
     var previewCornerStyle by remember { mutableStateOf<CompanionCornerStyle?>(null) }
     var activeThemePluginId by remember { mutableStateOf(preferences.getString("app-theme-plugin",null)) }
+    var activeAppearanceId by remember {
+        mutableStateOf(preferences.getString("app-appearance-plugin",null) ?: if(replacedAppearance) null else AppearancePluginCatalog.DEFAULT_ID)
+    }
     LaunchedEffect(activeThemePluginId, appliedIconAppearance) {
         // The older built-in chibi theme stored FILLED; migrate only that still-active preset so its icon treatment matches the corrected theme.
         if (activeThemePluginId == "chibi" && appliedIconAppearance == CompanionIconAppearance.FILLED) {
@@ -216,7 +229,6 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
     val importedTheme=state.companionThemeImport
     LaunchedEffect(privacy.canAccess,importedTheme) {
         if(!privacy.canAccess) {
-            moreDockOpen=false
             previewPalette=null
             previewThemeMode=null
             previewCustomTheme=null
@@ -237,8 +249,16 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
     }
     val useCustomTheme=previewCustomTheme!=null || (previewPalette==null&&appliedCustomThemeEnabled)
     val currentThemeMode=previewThemeMode?:appliedThemeMode
-    val colors=if(useCustomTheme)checkNotNull(previewCustomTheme?:appliedCustomTheme).colors(currentThemeMode.isDark)
-        else (previewPalette?:appliedPalette).colors(currentThemeMode.isDark)
+    val activeAppearance=appearancePlugins.firstOrNull {it.id==activeAppearanceId}
+    val previewPaletteNow=previewPalette
+    val colors=when {
+        useCustomTheme -> checkNotNull(previewCustomTheme?:appliedCustomTheme).colors(currentThemeMode.isDark)
+        previewPaletteNow!=null -> previewPaletteNow.colors(currentThemeMode.isDark)
+        activeAppearance!=null -> activeAppearance.colors(currentThemeMode.isDark)
+        else -> appliedPalette.colors(currentThemeMode.isDark)
+    }
+    // 玻璃模式只在外观插件的配色真正生效时开启；预览内置配色或导入主题时先回到普通表面。
+    val glassBackdrop=if(useCustomTheme||previewPaletteNow!=null) null else activeAppearance?.backdrop
     val systemDensity = LocalDensity.current
     val selectedFontScale = previewFontScale ?: appliedFontScale
     val selectedFontFamily = previewFontFamily ?: appliedFontFamily
@@ -277,129 +297,174 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
             }
             onDispose {}
         }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    var roleManagerOpen by rememberSaveable { mutableStateOf(false) }
-    var roleManagerEditId by rememberSaveable { mutableStateOf<String?>(null) }
-        val activeDock = previewDock ?: savedDock
-        val visibleDock = activeDock.order.filter { it in activeDock.visible }
-        val hiddenDock = activeDock.order.filter { it !in activeDock.visible }
-        var openConnections by remember {mutableStateOf(false)}
-        CompositionLocalProvider(LocalFileActions provides files,LocalMusicFilePick provides {scope,track,kind->vm.beginMusicPick(scope,track,kind);musicPicker.launch(arrayOf("$kind/*"))},LocalCompanionChatPalette provides ((if(previewPalette==null)builtinThemePlugins.firstOrNull {it.id==activeThemePluginId}?.chatPalette else null)?:when(previewPalette?:appliedPalette){CompanionPalette.GARDEN->"green";CompanionPalette.PEACH->"rose";CompanionPalette.DUSK->"blue";CompanionPalette.PAPER->"paper";CompanionPalette.SEA->"sea";CompanionPalette.MIDNIGHT->"midnight";CompanionPalette.FOREST->"forest";CompanionPalette.SAKURA->"sakura";CompanionPalette.OBSERVATORY->"observatory"}),LocalCompanionThemeArtwork provides (if(previewPalette==null&&previewCustomTheme==null&&!appliedCustomThemeEnabled)builtinThemePlugins.firstOrNull {it.id==activeThemePluginId}?.artwork else null)) {
-        val snackbar=remember { SnackbarHostState() }
-        LaunchedEffect(vm) { vm.events.collect { snackbar.showSnackbar(it) } }
-        LaunchedEffect(vm) {vm.failures.collect {failure->
-            val result=snackbar.showSnackbar(failure.message,actionLabel=if(failure.route==RecoveryRoute.CONNECTIONS)"打开设置"else"查看帮助",withDismissAction=true)
-            if(result==SnackbarResult.ActionPerformed) {
-                tab=3
-                if(failure.route==RecoveryRoute.CONNECTIONS)openConnections=true else vm.openGuide()
-            }
-        }}
-        val openRecovery:(String)->Unit={code->
-            vm.previewDiagnostic(code);tab=3
-            if(SupportDiagnostics.route(code)==RecoveryRoute.CONNECTIONS)openConnections=true else vm.openGuide()
+        var tab by rememberSaveable { mutableStateOf(Dock.CHAT) }
+        var editPartnerId by rememberSaveable { mutableStateOf<String?>(null) }
+        var editingPartner by rememberSaveable { mutableStateOf(false) }
+        var managingPartners by rememberSaveable { mutableStateOf(false) }
+        var quickService by remember { mutableStateOf<ServiceScreen?>(null) }
+        val desktopPet = rememberDesktopPet(vm) {
+            quickService = null
+            editPartnerId = null
+            editingPartner = false
+            managingPartners = false
+            tab = Dock.CHAT
         }
-        BackHandler(privacy.canAccess&&!state.guideOpen&&tab!=0) { tab=0 }
-        BackHandler(privacy.canAccess&&!state.guideOpen&&tab==0&&state.chatId!=null) { vm.closeChat() }
-        BackHandler(privacy.canAccess&&!state.guideOpen&&tab==0&&state.group!=null) { vm.closeGroup() }
-        val showNavigation=privacy.canAccess&&!state.guideOpen&&state.ready&&!roleManagerOpen&&!(tab==0&&(state.chatId!=null||state.group!=null))
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            // Use the current window width so split-screen and landscape windows get a rail instead of losing vertical space.
-            val useNavigationRail=maxWidth>=600.dp
-            Row(Modifier.fillMaxSize()) {
-                if(showNavigation&&useNavigationRail) NavigationRail {
-                    DockNavigationRailDestinations(visibleDock,hiddenDock,tab,selectedIconAppearance,{tab=it},{moreDockOpen=true})
-                }
-                Scaffold(
-                    modifier=Modifier.weight(1f).fillMaxHeight(),
-                    snackbarHost={SnackbarHost(snackbar)},
-                    bottomBar={
-                        if(showNavigation&&!useNavigationRail) NavigationBar {
-                            DockNavigationBarDestinations(visibleDock,hiddenDock,tab,selectedIconAppearance,{tab=it},{moreDockOpen=true})
-                        }
-                    }
-                ) {padding->
-                    // Keeping the native view here prevents a page change from terminating Godot's GL thread.
-                    Box(Modifier.fillMaxSize()) {
-                    HomeGodotLayer(Modifier.fillMaxSize())
-                    Column(Modifier.fillMaxSize().then(if(privacy.canAccess&&!state.guideOpen)Modifier.padding(padding).consumeWindowInsets(padding).imePadding()else Modifier)) {
-                        if(privacy.canAccess&&!state.guideOpen&&state.guidePending)Surface(color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.fillMaxWidth().clickable {vm.openGuide()}) {
-                            Row(Modifier.padding(horizontal=18.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {Icon(Icons.Default.School,null);Spacer(Modifier.width(10.dp));Text("新手引导进行中 · 点击继续",Modifier.weight(1f),fontWeight=FontWeight.Medium);Icon(Icons.Default.ChevronRight,null)}
-                        }
-                        if(!privacy.canAccess) {
-                            PrivacyLockedPage(privacy)
-                        } else if(state.guideOpen) {
-                            GuidePage(state,vm,onConnections={vm.closeGuide();tab=3;openConnections=true},onRoles={vm.closeGuide();tab=1},onChat={
-                                vm.closeGuide();tab=0;state.inbox.firstOrNull()?.let {vm.selectChat(RoleAccessScope(it.roleId,it.spaceId),it.chatId)}
-                            })
-                        } else if(state.fatal) {
-                            Text("无法打开加密数据",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.padding(24.dp))
-                            Text(errorText("STORAGE"),modifier=Modifier.padding(horizontal=24.dp))
-                        } else if(!state.ready) {
-                            Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){CircularProgressIndicator()}
-                        } else if(roleManagerOpen) {
-                            RolePage(state,vm,{scope,kind->vm.beginPortraitPick(scope,kind);portraitPicker.launch(arrayOf("image/jpeg","image/png","image/webp"))},onBack={roleManagerOpen=false;roleManagerEditId=null},initialEditRoleId=roleManagerEditId)
-                        } else when(tab) {
-                            0 -> MessengerPage(state,vm,onSettings={tab=3},onRoles={roleManagerEditId=null;roleManagerOpen=true},onEditRole={roleManagerEditId=it;roleManagerOpen=true},onOpenConnections={openConnections=true;tab=3},onErrorHelp=openRecovery,
-                                onMessageImagePick={scope,chatId->vm.beginMessageImagePick(scope,chatId);messageImagePicker.launch(arrayOf("image/jpeg","image/png","image/webp"))},
-                                onMessageFilePick={scope,chatId->vm.beginMessageFilePick(scope,chatId);messageFilePicker.launch(arrayOf("text/plain","text/markdown","text/x-markdown","application/octet-stream"))},
-                                onReadingFilePick={scope->vm.beginReadingFilePick(scope);readingFilePicker.launch(arrayOf("text/plain","text/markdown","text/x-markdown","application/octet-stream"))},
-                                onStickerPick={scope->vm.beginStickerPick(scope);stickerPicker.launch(arrayOf("image/jpeg","image/png","image/webp","image/gif"))},
-                                onWallpaperPick={scope->vm.beginWallpaperPick(scope);wallpaperPicker.launch(arrayOf("image/jpeg","image/png","image/webp"))},onPortraitPick={scope,kind->vm.beginPortraitPick(scope,kind);portraitPicker.launch(arrayOf("image/jpeg","image/png","image/webp"))},
-                                openActivityChatId=pendingActivityChatId,openActivityType=pendingActivityType,openActivityId=pendingActivityId,
-                                onActivityOpened={pendingActivityChatId=null;pendingActivityType=null;pendingActivityId=null})
-                            1 -> HomePage(null,state,vm,onClose={},isHomeTab=true)
-                            2 -> SchedulePage(state,vm,onOpenChats={tab=0},onManageRoles={roleManagerOpen=true})
-                            3 -> SettingsPage(
-                                state,vm,openConnections,{openConnections=false},activeThemePluginId,
-                                dock=activeDock,
-                                onSaveDock={updated->
-                                    CompanionDockConfig.putInto(preferences.edit(),updated).apply()
-                                    savedDock=updated
-                                    previewDock=null
-                                },
+        var diagnosticPreview by remember { mutableStateOf<DiagnosticReport?>(null) }
+        val canAccess by rememberUpdatedState(privacy.canAccess)
+        LaunchedEffect(privacy.canAccess) {
+            if (!privacy.canAccess) {
+                diagnosticPreview = null
+                quickService = null
+            }
+        }
+        CompositionLocalProvider(LocalAiyuStickerPicker provides stickerPackPicker,LocalDesktopPet provides desktopPet,LocalFileActions provides files,LocalMusicFilePick provides {scope,track,kind->vm.beginMusicPick(scope,track,kind);musicPicker.launch(arrayOf("$kind/*"))},LocalCompanionChatPalette provides ((if(previewPalette==null)(builtinThemePlugins.firstOrNull {it.id==activeThemePluginId}?.chatPalette?:activeAppearance?.chatPalette) else null)?:when(previewPalette?:appliedPalette){CompanionPalette.GARDEN->"green";CompanionPalette.PEACH->"rose";CompanionPalette.DUSK->"blue";CompanionPalette.PAPER->"paper";CompanionPalette.SEA->"sea";CompanionPalette.MIDNIGHT->"midnight";CompanionPalette.FOREST->"forest";CompanionPalette.SAKURA->"sakura";CompanionPalette.OBSERVATORY->"observatory"}),LocalCompanionThemeArtwork provides (if(previewPalette==null&&previewCustomTheme==null&&!appliedCustomThemeEnabled)(builtinThemePlugins.firstOrNull {it.id==activeThemePluginId}?.artwork?:activeAppearance?.artwork) else null),LocalCompanionGlass provides (glassBackdrop!=null)) {
+        val snackbar=remember { SnackbarHostState() }
+        fun openRecovery(code: String, route: RecoveryRoute) {
+            if (!canAccess) return
+            val report = vm.previewDiagnostic(code)
+            when (route) {
+                RecoveryRoute.CONNECTIONS -> quickService = ServiceScreen.MODELS
+                RecoveryRoute.DIAGNOSTIC -> diagnosticPreview = report
+            }
+        }
+        LaunchedEffect(vm) { vm.events.collect { snackbar.showSnackbar(it) } }
+        LaunchedEffect(vm) {
+            vm.failures.collect { failure ->
+                val result = snackbar.showSnackbar(
+                    failure.message,
+                    actionLabel = if (failure.route == RecoveryRoute.CONNECTIONS) "打开模型服务" else "查看诊断",
+                    withDismissAction = true
+                )
+                if (result == SnackbarResult.ActionPerformed) openRecovery(failure.code, failure.route)
+            }
+        }
+        BackHandler(privacy.canAccess && managingPartners && !editingPartner) { managingPartners = false }
+        BackHandler(privacy.canAccess && !managingPartners && tab != Dock.CHAT) { tab = Dock.CHAT }
+        BackHandler(privacy.canAccess && tab == Dock.CHAT && state.chatId != null) { vm.closeChat() }
+        BackHandler(privacy.canAccess && tab == Dock.CHAT && state.group != null) { vm.closeGroup() }
+        // 聊天页将底栏放进分页容器，右滑时会话和底栏一起下沉。
+        val showNavigation = privacy.canAccess && state.ready && tab != Dock.CHAT && !managingPartners
+        val dock: @Composable () -> Unit = {
+            if (glassBackdrop != null) GlassPillDock(tab,selectedIconAppearance,{tab=it})
+            else NavigationBar {
+                DockNavigationBarDestinations(tab,selectedIconAppearance,{tab=it})
+            }
+        }
+        ProactiveHost(state, privacy.canAccess, showingMessenger = !managingPartners && tab == Dock.CHAT && quickService == null)
+        Scaffold(
+            modifier=Modifier.fillMaxSize(),
+            snackbarHost={SnackbarHost(snackbar)},
+            bottomBar={ if (showNavigation) dock() }
+        ) {padding->
+            Box(Modifier.fillMaxSize()) {
+                glassBackdrop?.let { CompanionGlassBackdrop(it,currentThemeMode.isDark) }
+                Column(Modifier.fillMaxSize().then(if(privacy.canAccess)Modifier.padding(padding).consumeWindowInsets(padding).imePadding()else Modifier)) {
+                    if(!privacy.canAccess) {
+                        PrivacyLockedPage(privacy)
+                    } else if(state.fatal) {
+                        Text("无法打开加密数据",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.padding(24.dp))
+                        Text(errorText("STORAGE"),modifier=Modifier.padding(horizontal=24.dp))
+                    } else if(!state.ready) {
+                        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){CircularProgressIndicator()}
+                    } else if (managingPartners) {
+                        PartnersPage(state = state, vm = vm,
+                            onBack = { managingPartners = false },
+                            onPortraitPick = { scope, kind ->
+                                vm.beginPortraitPick(scope, kind)
+                                portraitPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
+                            },
+                            roleId = editPartnerId, editing = editingPartner,
+                            onEdit = { editPartnerId = it; editingPartner = true },
+                            onCloseEditor = { editingPartner = false; editPartnerId = null })
+                    } else when(tab) {
+                        Dock.CHAT -> MessengerPage(state, vm,
+                            onService = { quickService = it },
+                            onRoles = { managingPartners = true },
+                            onMoments = { tab = Dock.MOMENTS },
+                            onEditRole = { editPartnerId = it; editingPartner = true; managingPartners = true },
+                            onMessageRecovery = { code -> openRecovery(code, SupportDiagnostics.route(code)) },
+                            inbox = InboxNavigation(
+                                dock = dock,
+                                activeThemeId = activeThemePluginId,
                                 onOpenTheme={themeEditorOpen=true},
                                 onApplyTheme={plugin->
                                     preferences.edit().putString("app-palette",plugin.palette.key).putBoolean("app-custom-theme-active",false)
                                         .putString("app-theme-mode",plugin.mode.key)
                                         .putString("app-font-scale",plugin.scale.key)
                                         .putString("app-font-family",plugin.font.key).putString("app-icon-appearance",plugin.icons.key)
-                                        .putString("app-corner-style",plugin.corners.key).putString("app-theme-plugin",plugin.id).apply()
+                                        .putString("app-corner-style",plugin.corners.key).putString("app-theme-plugin",plugin.id)
+                                        .remove("app-appearance-plugin").apply()
                                     appliedPalette=plugin.palette;appliedThemeMode=plugin.mode;appliedCustomThemeEnabled=false;appliedCustomTheme=null;appliedFontScale=plugin.scale
                                     appliedFontFamily=plugin.font;appliedIconAppearance=plugin.icons;appliedCornerStyle=plugin.corners
                                     previewPalette=null;previewThemeMode=null;previewCustomTheme=null;previewFontFamily=null;previewIconAppearance=null;previewCornerStyle=null
                                     activeThemePluginId=plugin.id
+                                    activeAppearanceId=null
+                                },
+                                backdrop = glassBackdrop,
+                                onOpenDiagnostic = { diagnosticPreview = it },
+                                appearancePlugins=appearancePlugins,
+                                activeAppearanceId=activeAppearanceId,
+                                onApplyAppearance={plugin->
+                                    preferences.edit().putBoolean("app-custom-theme-active",false)
+                                        .putString("app-theme-mode",plugin.mode.key)
+                                        .putString("app-font-scale",plugin.scale.key)
+                                        .putString("app-font-family",plugin.font.key).putString("app-icon-appearance",plugin.icons.key)
+                                        .putString("app-corner-style",plugin.corners.key).putString("app-appearance-plugin",plugin.id)
+                                        .remove("app-theme-plugin").apply()
+                                    appliedThemeMode=plugin.mode;appliedCustomThemeEnabled=false;appliedCustomTheme=null;appliedFontScale=plugin.scale
+                                    appliedFontFamily=plugin.font;appliedIconAppearance=plugin.icons;appliedCornerStyle=plugin.corners
+                                    previewPalette=null;previewThemeMode=null;previewCustomTheme=null;previewFontFamily=null;previewIconAppearance=null;previewCornerStyle=null
+                                    activeThemePluginId=null
+                                    activeAppearanceId=plugin.id
+                                },
+                                // The host only forwards chat/planner and chat:<roleId> for a role that has a conversation.
+                                onOpenPageTarget={target->
+                                    when {
+                                        target=="planner" -> tab=Dock.LIFE
+                                        target=="chat" -> tab=Dock.CHAT
+                                        else -> {
+                                            val card=state.inbox.first { it.roleId==target.removePrefix("chat:") }
+                                            vm.selectChat(RoleAccessScope(card.roleId,card.spaceId),card.chatId)
+                                            tab=Dock.CHAT
+                                        }
+                                    }
                                 }
-                            )
-                        }
-                    }
+                            ),
+                            onMessageImagePick={scope,chatId->vm.beginMessageImagePick(scope,chatId);messageImagePicker.launch(arrayOf("image/jpeg","image/png","image/webp"))},
+                            onMessageFilePick={scope,chatId->vm.beginMessageFilePick(scope,chatId);messageFilePicker.launch(arrayOf("text/plain","text/markdown","text/x-markdown","application/octet-stream"))},
+                            onReadingFilePick={scope->vm.beginReadingFilePick(scope);readingFilePicker.launch(arrayOf("text/plain","text/markdown","text/x-markdown","application/octet-stream"))},
+                            onStickerPick={scope->vm.beginStickerPick(scope);stickerPicker.launch(arrayOf("image/jpeg","image/png","image/webp","image/gif"))},
+                            onWallpaperPick={scope->vm.beginWallpaperPick(scope);wallpaperPicker.launch(arrayOf("image/jpeg","image/png","image/webp"))},onPortraitPick={scope,kind->vm.beginPortraitPick(scope,kind);portraitPicker.launch(arrayOf("image/jpeg","image/png","image/webp"))},
+                            openActivityChatId=pendingActivityChatId,openActivityType=pendingActivityType,openActivityId=pendingActivityId,
+                            onActivityOpened={pendingActivityChatId=null;pendingActivityType=null;pendingActivityId=null})
+                        Dock.MOMENTS -> RoleMomentsPage(state, vm)
+                        Dock.HOME -> HomePage(state, vm)
+                        Dock.LIFE -> LifePage(state, vm, onOpenChats = { tab = Dock.CHAT },
+                            onManageRoles = { managingPartners = true },
+                            onActivities = { role, chatId, kind, recordId ->
+                                pendingActivityChatId = chatId
+                                pendingActivityType = kind.key
+                                pendingActivityId = recordId
+                                vm.selectChat(role.scope(), chatId)
+                                tab = Dock.CHAT
+                            })
+                        Dock.ME -> MyPage(state, vm)
                     }
                 }
             }
         }
-        if (privacy.canAccess&&!state.guideOpen&&moreDockOpen&&hiddenDock.isNotEmpty()) {
-            ModalBottomSheet(onDismissRequest = { moreDockOpen = false }) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text("更多页面", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
-                    hiddenDock.forEach { destination ->
-                        NavigationDrawerItem(
-                            label = { Text(destination.title) },
-                            selected = tab == destination.tab,
-                            onClick = { tab = destination.tab; moreDockOpen = false },
-                            icon = { Icon(selectedIconAppearance.navigationIcon(destination.iconIndex), null) },
-                            modifier = Modifier.padding(vertical = 2.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-            }
+        if(privacy.canAccess) {
+        quickService?.let { service ->
+            ServiceShortcutDialog(service, state, vm, { diagnosticPreview = it }) { quickService = null }
         }
-        if(privacy.canAccess&&!state.guideOpen) {
+        diagnosticPreview?.let { report -> DiagnosticPreviewDialog(report) { diagnosticPreview = null } }
         WallpaperPreviewDialog(state,vm)
         PortraitPreviewDialog(state,vm)
         ToolApprovalDialog(state,vm)
         ToolPkgPreviewDialog(state,vm)
         RoleTemplateDialogs(state,vm)
         BackupDialogs(state,vm)
+        AiyuDialogs(state,vm)
         WorldbookFileDialog(state,vm)
         MaterialPreviewDialog(state,vm)
         ReadingImportPreviewDialog(state,vm)
@@ -408,12 +473,15 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
             when(format){MessageExportFormat.TEXT->messageTextExporter.launch(fileName);MessageExportFormat.MARKDOWN->messageMarkdownExporter.launch(fileName)}
         }}
         StickerPreviewDialog(state,vm)
+        AiyuStickerDialog(state)
+        ChatVisionHost(vm.chatVision, state, privacy)
         MemoryExtractionDialog(state,vm)
         DiaryGenerationDialog(state,vm)
         DiaryExportPreviewDialog(state,vm){baseName->vm.approveDiaryExport(baseName){fileName->diaryExporter.launch(fileName)}}
         WeatherLookupDialog(state,vm)
         if(themeEditorOpen) CompanionThemeEditor(
-            selected=previewPalette?:appliedPalette,
+            // 外观插件生效时编辑器不预选任何内置配色，避免把插件配色误读成已选的旧配色。
+            selected=previewPalette?:if(activeAppearance!=null)null else appliedPalette,
             selectedCustom=previewPalette==null&&(previewCustomTheme!=null||appliedCustomThemeEnabled),
             customThemeName=(previewCustomTheme?:appliedCustomTheme)?.name,
             selectedFontScale=selectedFontScale,
@@ -431,11 +499,14 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
             onImportTheme={themeImporter.launch(arrayOf("application/json","text/plain"))},
             onApply={
                 val custom=previewCustomTheme?:if(previewPalette==null&&appliedCustomThemeEnabled)appliedCustomTheme else null
+                // 外观插件生效且用户没有改配色时，只写显示令牌，保留外观插件的配色、聊天配色与插画；
+                // 一旦用户主动选内置配色或导入主题，外观插件即被明确替换。
+                val keepAppearance=custom==null&&previewPalette==null&&activeAppearance!=null
                 val editor = preferences.edit()
                 if(custom!=null) {
                     editor.putString("app-custom-theme",CompanionThemeCodec.encode(custom)).putBoolean("app-custom-theme-active",true)
                     appliedCustomTheme=custom;appliedCustomThemeEnabled=true
-                } else {
+                } else if(!keepAppearance) {
                     val chosen=previewPalette?:appliedPalette
                     editor.putString("app-palette",chosen.key).putBoolean("app-custom-theme-active",false)
                     appliedPalette=chosen;appliedCustomThemeEnabled=false
@@ -450,9 +521,12 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
                     .putString("app-icon-appearance",appliedIconAppearance.key)
                     .putString("app-corner-style",appliedCornerStyle.key)
                     .putString("app-theme-mode",currentThemeMode.key)
-                    .remove("app-theme-plugin")
-                    .apply()
-                activeThemePluginId=null
+                if(!keepAppearance) {
+                    editor.remove("app-theme-plugin").remove("app-appearance-plugin")
+                    activeThemePluginId=null
+                    activeAppearanceId=null
+                }
+                editor.apply()
                 previewFontScale=null
                 previewFontFamily=null
                 previewIconAppearance=null
@@ -476,6 +550,7 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
                         .putString("app-corner-style",selectedCornerStyle.key)
                         .putString("app-theme-mode",currentThemeMode.key)
                         .remove("app-theme-plugin")
+                        .remove("app-appearance-plugin")
                         .apply()
                     appliedCustomTheme=theme;appliedCustomThemeEnabled=true
                     appliedFontScale=selectedFontScale
@@ -484,6 +559,7 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
                     appliedCornerStyle=selectedCornerStyle
                     appliedThemeMode=currentThemeMode
                     activeThemePluginId=null
+                    activeAppearanceId=null
                     previewFontScale=null
                     previewFontFamily=null
                     previewIconAppearance=null
@@ -534,7 +610,8 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
     var planner by remember {mutableStateOf(false)}
     var proactive by remember {mutableStateOf(false)}
     var scheduled by remember {mutableStateOf(false)}
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+    // 底部留出安全距离，保存按钮不再贴边被手势条裁切。
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(start=24.dp,end=24.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         if(role!=null) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
             PortraitAvatar(role.name,role.scope(),vm,size=56.dp)
             Column(Modifier.weight(1f)) { Text(role.name,style=MaterialTheme.typography.titleLarge);Text(if(role.isRaw())"原味模型"else"AI 伴侣",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -552,10 +629,13 @@ fun CompanionApp(vm: CompanionViewModel = viewModel()) {
             FilterChip(selected=configId==null,onClick={configId=null},label={Text("新建对话时选择")})
             state.configs.forEach { config -> FilterChip(selected=configId==config.id,onClick={configId=config.id},label={Text(config.name)}) }
         }
-        Button(enabled=!state.working&&(selected==null||role!=null)&&name.isNotBlank()&&prompt.isNotBlank(),onClick={
-            // Return only after the transaction saves, so the refreshed role list is the visible result of create/edit.
-            vm.saveRole(role?.scope(),name,prompt,opening,configId,replyStyle){selected=it.id;onBack()}
-        }){Text(if(state.working)"正在处理…"else"保存角色")}
+        // 主保存动作统一右对齐，与模型页「保存服务」同位，避免两页肌肉记忆打架。
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+            Button(enabled=!state.working&&(selected==null||role!=null)&&name.isNotBlank()&&prompt.isNotBlank(),onClick={
+                // Return only after the transaction saves, so the refreshed role list is the visible result of create/edit.
+                vm.saveRole(role?.scope(),name,prompt,opening,configId,replyStyle){selected=it.id;onBack()}
+            }){Text(if(state.working)"正在处理…"else"保存角色")}
+        }
         if(role!=null) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={persona=true}){Text("用户面具")}
             OutlinedButton(onClick={worldbook=true}){Text("世界书")}

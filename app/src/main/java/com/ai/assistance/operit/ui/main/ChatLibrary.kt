@@ -43,7 +43,7 @@ private data class PortraitImage(val bitmap: Bitmap?=null,val error: Boolean=fal
 
 @Composable internal fun PortraitDialog(state: CompanionState,vm: CompanionViewModel,role: RoleEntity,onPick:(String)->Unit,onDismiss:()->Unit) {
     AlertDialog(onDismissRequest=onDismiss,title={Text("聊天头像")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text("头像只用于与${role.name}的聊天，不发送给模型，也不随角色模板分享。",style=MaterialTheme.typography.bodyMedium)
+        Text("头像用于与${role.name}的聊天。开启锁屏详情后，角色头像也会显示在主动消息通知中。头像不会发送给模型或随角色模板分享。",style=MaterialTheme.typography.bodyMedium)
         listOf("role" to role.name,"self" to role.selfName()).forEach { (kind,name)->
             Row(verticalAlignment=Alignment.CenterVertically) {
                 PortraitAvatar(name,role.scope(),vm,48.dp,kind)
@@ -71,7 +71,8 @@ private data class SearchPage(val messages: List<MessageEntity> = emptyList(),va
     var favorites by remember(role.scope()) { mutableStateOf(false) }
     var page by remember(role.scope()) { mutableIntStateOf(0) }
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(Modifier.fillMaxSize()) { Column(Modifier.safeDrawingPadding().imePadding()) {
+        // 独立窗口的页面必须不透明，否则会透出主界面的背景图。
+        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) { Column(Modifier.safeDrawingPadding().imePadding()) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 IconButton(onClick=onDismiss){Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回聊天")}
                 Column(Modifier.weight(1f)) { Text("查找聊天内容",style=MaterialTheme.typography.titleLarge);Text("仅限 ${role.name} 的空间",style=MaterialTheme.typography.bodySmall) }

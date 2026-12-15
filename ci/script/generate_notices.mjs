@@ -26,8 +26,8 @@ for(const coordinate of coordinates){const [group,name,version]=coordinate.split
 }
 let text='# 星语：第三方声明\n\n本应用基于 Operit 修改，主代码采用 LGPL-3.0-only。上游：https://github.com/AAswordman/Operit 。完整对应源码与构建说明随交付提供。\n\n以下清单来自当前 releaseRuntimeClasspath，不沿用历史完整版的依赖清单。POM 名称仅表示上游声明，不将清单生成视为法律审查。\n\n';
 text+='原生脚本运行时 QuickJS 2026-06-04，MIT，源码：https://bellard.org/quickjs/ 。版本和源码哈希固定于 third_party/quickjs/source-lock.json；未链接 std/os 或动态模块加载器。\n\n';
-text+='家园场景使用 Godot 4.7.2（MIT），作物阶段与图集资源改编自 Tall Tales Games 的 2D Farming Game（MIT，https://github.com/gadget-hq/2d-farming-game）。美术使用 Kenney Tiny Town / Tiny Farm / Tiny Dungeon（CC0-1.0）；图集来源与哈希见 game/home/art/sources.json。未打包上游 Sprout Lands 素材。\n\n';
 text+='天气由 Open-Meteo 提供（https://open-meteo.com/），地点检索数据基于 GeoNames；天气与地点数据按 CC BY 4.0 提供（https://creativecommons.org/licenses/by/4.0/）。应用不打包这些数据，只在用户确认城市和服务后请求。免费 Open-Meteo 接口仅用于非商业开发与个人测试，商业使用需另行确认服务方案。\n\n';
+text+='小院使用 Kenney 的 [Tiny Town](https://kenney.nl/assets/tiny-town) 和 [Tiny Farm](https://kenney.nl/assets/tiny-farm) 图集，均以 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 提供。\n\n';
 text+=rows.map(r=>`- ${r.coordinate}: ${r.licenses.map(l=>`${l.name} (${l.url})`).join('; ')}`).join('\n');
 text+='\n\n## 许可正文\n\n';
 for(const name of ['gpl-3.0.txt','lgpl-3.0.txt','apache-2.0.txt']){
@@ -41,9 +41,6 @@ for(const name of componentLicenses){
  const p=path.join(repo,'third_party/licenses',name);if(!fs.existsSync(p))throw Error(`Missing native license ${name}`);text+=`\n### ${name}\n\n`+fs.readFileSync(p,'utf8')+'\n';
 }
 text+='\n### QuickJS\n\n'+fs.readFileSync(path.join(repo,'third_party/quickjs/LICENSE'),'utf8');
-for(const name of ['tall-tales-farming-mit.txt','kenney-tiny-town.txt','kenney-tiny-farm.txt','kenney-tiny-dungeon.txt','godot-4.7.2.txt']){
- text+=`\n### ${name}\n\n`+fs.readFileSync(path.join(repo,'third_party/licenses',name),'utf8');
-}
 text=text.trimEnd()+'\n';
 fs.writeFileSync(path.join(repo,'THIRD-PARTY-NOTICES.md'),text);
 fs.mkdirSync(path.join(repo,'app/src/main/assets'),{recursive:true});

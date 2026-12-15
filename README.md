@@ -1,6 +1,8 @@
 # 星语
 
-基于 Operit 裁剪的 Android 陪伴聊天应用。Kotlin、Jetpack Compose、Room + SQLCipher、OkHttp；家园内嵌 Godot 4.7.2，仍为单应用模块。应用包名 `cn.localfirst.companion`，Android 8.0 及以上、ARM64。
+基于 Operit 裁剪的 Android 陪伴聊天应用。Kotlin、Jetpack Compose、Room + SQLCipher、OkHttp，单应用模块。应用包名 `cn.localfirst.companion`，Android 8.0 及以上、ARM64。
+
+当前开发版底栏为「聊天、动态、家园、生活、我的」。在聊天列表右滑进入应用管理，访问插件市场、主动消息和悬浮桌宠。详见[使用与升级](docs/使用与升级.md)。
 
 第一次用软件或看项目，先从本页开始。只需先认三个文件夹：`app/` 是应用，`docs/` 是说明，`ci/` 是开发脚本。其他目录用途见[项目导航](docs/README.md)。
 
@@ -8,13 +10,13 @@
 
 ## 使用
 
-1. 安装 `output/local-companion-0.41.0.apk`。这是个人试用包；APK 与源码包不随本仓库分发，clone 后需按下方“构建”自行生成。
-2. 打开“设置”，添加模型服务，填写 HTTPS 地址、模型和自己的 API Key。确认地址后再测试；测试可能产生少量费用。
+1. 安装 `output/local-companion-0.42.0.apk`。这是个人试用包；APK 与源码包不随本仓库分发，clone 后需按下方“构建”自行生成。
+2. 当前开发版在聊天首页向右滑，打开[应用管理](docs/使用与升级.md#聊天首页负一屏)，选择“模型服务”。已有 0.42.0 安装包从“设置”进入模型服务。填写 HTTPS 地址、模型和自己的 API Key，确认地址后再测试。测试可能产生少量费用。
 3. 选择或新建一个角色，进入“聊天”开始对话。角色、会话和个人资料都在本机管理；角色管理页可导入 SillyTavern JSON 角色卡，导入前先预览。
 4. 聊天输入栏的“+”可打开图片、资料、表情、伴读和生图等功能；录音预览可直接发送语音条，长按消息可加反应，角色资料页可安排固定或由角色生成的定时消息。使用细节见[使用与升级](docs/使用与升级.md)。
-5. 打开“家园”进入《雨窗》房间：第一次可以和已入住的角色一起领养一只猫，喂食、玩耍、梳毛、哄睡，也可以把照顾交给某个角色，约两分钟后由本机规则结算；共同手账记录你们的领养与照顾。原来的共享像素农场改到右上角“院子”，点击地面走动、菜地种植、人物互动照旧，所有聊天角色入住同一世界。角色资料页可管理记忆、日记、关系、日程与主题。
+5. 在「家园」领养小猫、选择合养人，用右侧房间键照顾小猫。点下方「小院」可种植、钓鱼、做饭和喂猫。升级前请查看[操作和存档说明](docs/宠物家园/README.md)。
 6. “日程”可按周／月选择日期，查看当天时间线；待办分为逾期、今天、之后和已完成。点击“+”添加，顶部信息按钮查看分享与提醒说明。
-7. “设置”里可管理扩展、隐私锁和加密备份。调用工具前需要授权，备份前可预览内容。
+7. 开发版从“应用管理”打开 MCP、插件和权限中心。日常主题、主动消息、隐私锁和加密备份在“设置”中。调用工具前需要授权，备份前可预览内容。
 
 聊天数据保存在本机加密库中；发送给模型或第三方服务的内容取决于你选择的功能和确认。API Key 独立加密。卸载或清空应用会失去未备份的数据。完整的数据保存、发送和升级说明见[使用与升级](docs/使用与升级.md)。
 
@@ -32,9 +34,7 @@
 
 构建命令用于开发验证；当前版本的设备验收状态请看[项目导航](docs/README.md)及对应 `evidence/` 阶段记录。
 
-冻结工具链：JDK 21、Gradle 8.13、AGP 8.13.2、Kotlin 2.2.21、Android SDK/Build Tools 36、NDK 27.3.13750724、CMake 3.22.1、Godot 4.7.2.stable.official.ed1daf0bf。QuickJS 2026-06-04 的必要源码已固定在 third_party/quickjs，构建逐文件检查哈希，不在线拉取浮动分支；仍为一个 app 模块。
-
-下载官方同版本 Godot 控制台编辑器并指定其路径。Gradle 的 `exportHomeGame` 在 Android 资源合并前导出 `game/home/` 为 PCK；Android 引擎来自固定 Maven 依赖，不安装第二个游戏应用。场景源码、导出步骤和 MIT / CC0 来源见 [家园工程](game/home/README.md)。
+冻结工具链：JDK 21、Gradle 8.13、AGP 8.13.2、Kotlin 2.2.21、Android SDK/Build Tools 36、NDK 27.3.13750724、CMake 3.22.1。QuickJS 2026-06-04 的必要源码已固定在 third_party/quickjs，构建逐文件检查哈希，不在线拉取浮动分支；仍为一个 app 模块。
 
 Windows 宿主测试增加官方同版本 QuickJS 命令行程序。先用 Python 建立本项目 .venv，再执行一次下列命令准备已固定哈希的测试工具；保存在 `.local/.gradle-m0` 缓存中，不打包进 APK 或源码 ZIP。它用于脚本兼容测试，Android JNI 仍需设备测试。
 
@@ -47,10 +47,10 @@ Windows 宿主测试增加官方同版本 QuickJS 命令行程序。先用 Pytho
 本机快捷入口：
 
 ```powershell
-./ci/build.ps1 -GodotExecutable '<Godot 4.7.2 控制台程序路径>' -EvidenceStage E17_FEATURE_PHASE1
+./ci/build.ps1 -EvidenceStage PET_ROOMS
 ```
 
-其他 Windows 环境设置自己的 `JAVA_HOME`、`ANDROID_HOME` 和 `GODOT_EXECUTABLE` 后使用 Gradle：
+其他 Windows 环境设置自己的 `JAVA_HOME` 和 `ANDROID_HOME` 后使用 Gradle：
 
 ```powershell
 ./gradlew.bat :app:testDebugUnitTest :app:assembleDebug --no-daemon --console=plain
@@ -62,21 +62,13 @@ Windows 宿主测试增加官方同版本 QuickJS 命令行程序。先用 Pytho
 更新依赖声明时，重新生成随包许可，并将检查结果记录在对应阶段的 `evidence/` 中：
 
 ```powershell
-./ci/build.ps1 -Tasks ':app:writeRuntimeInventory' -GodotExecutable '<Godot 4.7.2 控制台程序路径>' -EvidenceStage E17_FEATURE_PHASE1
-node ci/script/generate_notices.mjs E17_FEATURE_PHASE1
+./ci/build.ps1 -Tasks ':app:writeRuntimeInventory' -EvidenceStage PET_ROOMS
+node ci/script/generate_notices.mjs PET_ROOMS
 ```
 
 包检查在自己的 venv 中运行 `python ci/script/verify_apk.py`，读取 local.properties 的 sdk.dir 使用 Build Tools 36 aapt2；也可通过 --aapt2 指定工具路径。检查 APK 内实际 Manifest、合并 Manifest、签名材料、原生库路径和 16 KB ELF 对齐；签名还需使用 SDK 的 `apksigner verify`。
 
 `ci/` 内的专用脚本按所涉及功能单独运行；实际运行结果与未完成的设备验收应记录在对应阶段的 `evidence/` 中。
-
-家园游戏控件边界检查读取实际 Android UI 层级文件，确认游戏操作都在地图范围内；应用导航另行保留。先在设备打开待检查的家园面板，再导出 `uiautomator dump` 文件：
-
-```powershell
-.venv/Scripts/python.exe ci/script/verify_home_controls.py captured-home.xml --report evidence/E15_GODOT_HOME/controls.json
-```
-
-该检查只判断实际控件边界，不能代替截图、居民连续行为或真机触控验收。
 
 ## 真机验证
 

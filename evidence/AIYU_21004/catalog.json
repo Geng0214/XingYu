@@ -1,0 +1,1023 @@
+{
+  "date": "2026-12-12",
+  "scope": "Offline static observations, derived counts and REA references. No runtime or signature trust verification.",
+  "apk": {
+    "name": "爱语_2.10.4.apk",
+    "package": "com.shuoshuo.aiyu",
+    "version_name": "2.10.4",
+    "version_code": "21004",
+    "compile_sdk": "36",
+    "minSdkVersion": "27",
+    "targetSdkVersion": "35",
+    "bytes": 101259446,
+    "sha256": "283fd8eb99a84ffab93fb8098e6bb8372773eff08847e9c2bebb6cd1a2f83333",
+    "member_paths": 1151
+  },
+  "manifest": {
+    "application": "com.SecShell.SecShell.AW",
+    "factory": "com.SecShell.SecShell.AP",
+    "counts": {
+      "service": 11,
+      "activity": 35,
+      "provider": 4,
+      "receiver": 7
+    },
+    "package_prefix_counts": {
+      "service": 8,
+      "activity": 33,
+      "receiver": 5
+    },
+    "component_declarations": [
+      {
+        "kind": "service",
+        "line": 79,
+        "name": "com.shuoshuo.aiyu.MusicFloatingService",
+        "filters": []
+      },
+      {
+        "kind": "service",
+        "line": 80,
+        "name": "com.shuoshuo.aiyu.ILinkService",
+        "filters": []
+      },
+      {
+        "kind": "service",
+        "line": 85,
+        "name": "com.shuoshuo.aiyu.ExternalAccessService",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 91,
+        "name": "com.shuoshuo.aiyu.ChatStatsActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 94,
+        "name": "com.shuoshuo.aiyu.ForwardedDetailActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 97,
+        "name": "com.shuoshuo.aiyu.CrashErrorActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 103,
+        "name": "com.shuoshuo.aiyu.ChatSearchActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 106,
+        "name": "com.shuoshuo.aiyu.TestVoiceActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 109,
+        "name": "com.shuoshuo.aiyu.VoiceCallActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 113,
+        "name": "com.shuoshuo.aiyu.ImagePreviewActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 117,
+        "name": "com.shuoshuo.aiyu.GuideActivity",
+        "filters": []
+      },
+      {
+        "kind": "provider",
+        "line": 121,
+        "name": "androidx.core.content.FileProvider",
+        "filters": []
+      },
+      {
+        "kind": "receiver",
+        "line": 131,
+        "name": "com.shuoshuo.aiyu.ProactiveMessageReceiver",
+        "filters": [
+          [
+            {
+              "tag": "action",
+              "name": "com.shuoshuo.aiyu.PROACTIVE_MESSAGE"
+            }
+          ]
+        ]
+      },
+      {
+        "kind": "receiver",
+        "line": 139,
+        "name": "com.shuoshuo.aiyu.BootCompletedReceiver",
+        "filters": [
+          [
+            {
+              "tag": "action",
+              "name": "android.intent.action.BOOT_COMPLETED"
+            },
+            {
+              "tag": "action",
+              "name": "android.intent.action.MY_PACKAGE_REPLACED"
+            }
+          ]
+        ]
+      },
+      {
+        "kind": "receiver",
+        "line": 148,
+        "name": "com.shuoshuo.aiyu.ExternalAccessKeepAliveReceiver",
+        "filters": [
+          [
+            {
+              "tag": "action",
+              "name": "com.shuoshuo.aiyu.ACTION_EXTERNAL_ACCESS_KEEPALIVE"
+            }
+          ]
+        ]
+      },
+      {
+        "kind": "receiver",
+        "line": 156,
+        "name": "com.shuoshuo.aiyu.ExternalAccessBootReceiver",
+        "filters": [
+          [
+            {
+              "tag": "action",
+              "name": "android.intent.action.BOOT_COMPLETED"
+            },
+            {
+              "tag": "action",
+              "name": "android.intent.action.MY_PACKAGE_REPLACED"
+            }
+          ]
+        ]
+      },
+      {
+        "kind": "service",
+        "line": 166,
+        "name": "com.shuoshuo.aiyu.BackupService",
+        "filters": []
+      },
+      {
+        "kind": "service",
+        "line": 170,
+        "name": "com.shuoshuo.aiyu.ProactiveMessageService",
+        "filters": []
+      },
+      {
+        "kind": "service",
+        "line": 177,
+        "name": "com.shuoshuo.aiyu.ChatCoreService",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 183,
+        "name": "com.shuoshuo.aiyu.DiagnosisActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 186,
+        "name": "com.shuoshuo.aiyu.ForAiSettingsActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 190,
+        "name": "com.shuoshuo.aiyu.BgRestrictionGuideActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 193,
+        "name": "com.shuoshuo.aiyu.McpSettingsActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 197,
+        "name": "com.shuoshuo.aiyu.McpToolsActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 201,
+        "name": "com.shuoshuo.aiyu.ExternalAccessSettingsActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 204,
+        "name": "com.shuoshuo.aiyu.FavoritesActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 207,
+        "name": "com.shuoshuo.aiyu.Tebiemingxie",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 210,
+        "name": "com.shuoshuo.aiyu.ChatSettingsActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 213,
+        "name": "com.shuoshuo.aiyu.MemoryManageActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 216,
+        "name": "com.shuoshuo.aiyu.MemoryEditorActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 220,
+        "name": "com.shuoshuo.aiyu.HomeActivity2",
+        "filters": [
+          [
+            {
+              "tag": "action",
+              "name": "android.intent.action.MAIN"
+            },
+            {
+              "tag": "category",
+              "name": "android.intent.category.LAUNCHER"
+            }
+          ],
+          [
+            {
+              "tag": "action",
+              "name": "android.intent.action.VIEW"
+            },
+            {
+              "tag": "category",
+              "name": "android.intent.category.DEFAULT"
+            },
+            {
+              "tag": "category",
+              "name": "android.intent.category.BROWSABLE"
+            },
+            {
+              "tag": "data",
+              "mimeType": "application/json"
+            }
+          ]
+        ]
+      },
+      {
+        "kind": "activity",
+        "line": 241,
+        "name": "com.shuoshuo.aiyu.HomeActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 244,
+        "name": "com.shuoshuo.aiyu.MainActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 252,
+        "name": "com.shuoshuo.aiyu.SettingsActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 256,
+        "name": "com.shuoshuo.aiyu.ContextSettingsActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 269,
+        "name": "com.shuoshuo.aiyu.RunningSessionsActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 275,
+        "name": "com.shuoshuo.aiyu.SummaryScopeSelectorActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 279,
+        "name": "com.shuoshuo.aiyu.TestConnectionActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 283,
+        "name": "com.shuoshuo.aiyu.DeveloperActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 284,
+        "name": "com.shuoshuo.aiyu.SponsorActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 285,
+        "name": "com.shuoshuo.aiyu.TextFullScreenActivity",
+        "filters": []
+      },
+      {
+        "kind": "receiver",
+        "line": 288,
+        "name": "com.shuoshuo.aiyu.MyDeviceAdminReceiver",
+        "filters": [
+          [
+            {
+              "tag": "action",
+              "name": "android.app.action.DEVICE_ADMIN_ENABLED"
+            }
+          ]
+        ]
+      },
+      {
+        "kind": "activity",
+        "line": 303,
+        "name": "com.shuoshuo.aiyu.ModuleWebViewActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 307,
+        "name": "com.shuoshuo.aiyu.SDKActivity",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 311,
+        "name": "com.shuoshuo.aiyu.ModulePermissionActivity",
+        "filters": []
+      },
+      {
+        "kind": "service",
+        "line": 316,
+        "name": "com.shuoshuo.aiyu.FloatingPetService",
+        "filters": []
+      },
+      {
+        "kind": "service",
+        "line": 320,
+        "name": "com.shuoshuo.aiyu.DesktopAccessibilityService",
+        "filters": [
+          [
+            {
+              "tag": "action",
+              "name": "android.accessibilityservice.AccessibilityService"
+            }
+          ]
+        ]
+      },
+      {
+        "kind": "service",
+        "line": 333,
+        "name": "com.google.mlkit.common.internal.MlKitComponentDiscoveryService",
+        "filters": []
+      },
+      {
+        "kind": "provider",
+        "line": 348,
+        "name": "com.google.mlkit.common.internal.MlKitInitProvider",
+        "filters": []
+      },
+      {
+        "kind": "activity",
+        "line": 354,
+        "name": "com.google.android.gms.common.api.GoogleApiActivity",
+        "filters": []
+      },
+      {
+        "kind": "provider",
+        "line": 363,
+        "name": "androidx.startup.InitializationProvider",
+        "filters": []
+      },
+      {
+        "kind": "service",
+        "line": 385,
+        "name": "com.google.android.datatransport.runtime.backends.TransportBackendDiscovery",
+        "filters": []
+      },
+      {
+        "kind": "service",
+        "line": 392,
+        "name": "com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService",
+        "filters": []
+      },
+      {
+        "kind": "receiver",
+        "line": 398,
+        "name": "com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver",
+        "filters": []
+      },
+      {
+        "kind": "receiver",
+        "line": 401,
+        "name": "androidx.profileinstaller.ProfileInstallReceiver",
+        "filters": [
+          [
+            {
+              "tag": "action",
+              "name": "androidx.profileinstaller.action.INSTALL_PROFILE"
+            }
+          ],
+          [
+            {
+              "tag": "action",
+              "name": "androidx.profileinstaller.action.SKIP_FILE"
+            }
+          ],
+          [
+            {
+              "tag": "action",
+              "name": "androidx.profileinstaller.action.SAVE_PROFILE"
+            }
+          ],
+          [
+            {
+              "tag": "action",
+              "name": "androidx.profileinstaller.action.BENCHMARK_OPERATION"
+            }
+          ]
+        ]
+      },
+      {
+        "kind": "activity",
+        "line": 421,
+        "name": "com.journeyapps.barcodescanner.CaptureActivity",
+        "filters": []
+      },
+      {
+        "kind": "provider",
+        "line": 0,
+        "name": "com.SecShell.SecShell.CP",
+        "filters": []
+      }
+    ],
+    "permissions": [
+      {
+        "name": "android.permission.INTERNET"
+      },
+      {
+        "name": "android.permission.ACCESS_NETWORK_STATE"
+      },
+      {
+        "name": "android.permission.READ_PHONE_STATE"
+      },
+      {
+        "name": "android.permission.READ_EXTERNAL_STORAGE"
+      },
+      {
+        "name": "android.permission.WRITE_EXTERNAL_STORAGE"
+      },
+      {
+        "name": "android.permission.CAMERA"
+      },
+      {
+        "name": "com.android.launcher.permission.INSTALL_SHORTCUT"
+      },
+      {
+        "name": "android.permission.WAKE_LOCK"
+      },
+      {
+        "name": "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+      },
+      {
+        "name": "android.permission.POST_NOTIFICATIONS"
+      },
+      {
+        "name": "android.permission.POST_PROMOTED_NOTIFICATIONS"
+      },
+      {
+        "name": "android.permission.VIBRATE"
+      },
+      {
+        "name": "android.permission.SYSTEM_ALERT_WINDOW"
+      },
+      {
+        "name": "android.permission.FOREGROUND_SERVICE"
+      },
+      {
+        "name": "android.permission.FOREGROUND_SERVICE_DATA_SYNC"
+      },
+      {
+        "name": "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"
+      },
+      {
+        "name": "android.permission.REQUEST_INSTALL_PACKAGES"
+      },
+      {
+        "name": "android.permission.CHANGE_NETWORK_STATE"
+      },
+      {
+        "name": "android.permission.RECORD_AUDIO"
+      },
+      {
+        "name": "android.permission.MANAGE_EXTERNAL_STORAGE"
+      },
+      {
+        "name": "android.permission.FOREGROUND_SERVICE_SPECIAL_USE"
+      },
+      {
+        "name": "android.permission.RECEIVE_BOOT_COMPLETED"
+      },
+      {
+        "name": "android.permission.SCHEDULE_EXACT_ALARM"
+      },
+      {
+        "name": "android.permission.MODIFY_AUDIO_SETTINGS"
+      },
+      {
+        "name": "android.permission.BLUETOOTH_CONNECT"
+      },
+      {
+        "name": "android.permission.PACKAGE_USAGE_STATS"
+      },
+      {
+        "name": "com.shuoshuo.aiyu.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+      }
+    ],
+    "features": [
+      {
+        "name": "android.hardware.camera",
+        "required": "false"
+      },
+      {
+        "name": "android.hardware.camera.front",
+        "required": "false"
+      },
+      {
+        "name": "android.hardware.camera.autofocus",
+        "required": "false"
+      },
+      {
+        "name": "android.hardware.camera.flash",
+        "required": "false"
+      },
+      {
+        "name": "android.hardware.screen.landscape",
+        "required": "false"
+      },
+      {
+        "name": "android.hardware.wifi",
+        "required": "false"
+      }
+    ]
+  },
+  "resources": {
+    "resource_ids": 4725,
+    "id_entries": 1389,
+    "xml_files_by_type": {
+      "AndroidManifest": 1,
+      "anim": 31,
+      "animator": 27,
+      "color": 172,
+      "drawable": 256,
+      "interpolator": 18,
+      "layout": 120,
+      "menu": 3,
+      "mipmap": 2,
+      "xml": 5
+    },
+    "xml_nodes": 4192,
+    "layout_names": 118,
+    "layout_nodes": 2139,
+    "layout_distinct_ids": 894
+  },
+  "dex": {
+    "path": "classes.dex",
+    "sha256": "b644fcf9b238640e71c80e7e67a7c3c3b123909826b779ca0c46ee09f53f9f65",
+    "version": "038",
+    "bytes": 5948588,
+    "strings": 610,
+    "types": 169,
+    "method_ids": 439,
+    "class_defs": 13,
+    "classes": [
+      {
+        "name": "androidx.constraintlayout.widget.ConstraintLayout",
+        "definitions": 37,
+        "code_items": 37
+      },
+      {
+        "name": "com.SecShell.SecShell.AP",
+        "definitions": 9,
+        "code_items": 9
+      },
+      {
+        "name": "com.SecShell.SecShell.AW",
+        "definitions": 6,
+        "code_items": 6
+      },
+      {
+        "name": "com.SecShell.SecShell.CP",
+        "definitions": 8,
+        "code_items": 8
+      },
+      {
+        "name": "com.SecShell.SecShell.H$a",
+        "definitions": 2,
+        "code_items": 2
+      },
+      {
+        "name": "com.SecShell.SecShell.H",
+        "definitions": 34,
+        "code_items": 15
+      },
+      {
+        "name": "com.SecShell.SecShell.a$a",
+        "definitions": 3,
+        "code_items": 3
+      },
+      {
+        "name": "com.SecShell.SecShell.a$b",
+        "definitions": 4,
+        "code_items": 4
+      },
+      {
+        "name": "com.SecShell.SecShell.a$c",
+        "definitions": 2,
+        "code_items": 2
+      },
+      {
+        "name": "com.SecShell.SecShell.a",
+        "definitions": 14,
+        "code_items": 14
+      },
+      {
+        "name": "com.SecShell.SecShell.b",
+        "definitions": 3,
+        "code_items": 3
+      },
+      {
+        "name": "com.SecShell.SecShell.c",
+        "definitions": 2,
+        "code_items": 2
+      },
+      {
+        "name": "com.google.firebase.components.ComponentRegistrar",
+        "definitions": 1,
+        "code_items": 0
+      }
+    ],
+    "method_definitions": 125,
+    "methods_with_code": 105
+  },
+  "bundled_baseline_profile": {
+    "key": "classes.dex",
+    "profile_checksum": "0x307aca45",
+    "dex_header_checksum": "0xdf4d7163",
+    "type_ids": 6691,
+    "method_ids": 34959,
+    "profiled_types": 484,
+    "metadata_class_indices": 484,
+    "hot": 1256,
+    "startup": 1254,
+    "post_startup": 1323,
+    "distinct_marked_methods": 1323,
+    "dex_zip_crc32": "0xbe091aa0"
+  },
+  "modules": [
+    {
+      "id": "heart_love",
+      "version": "1.1.0",
+      "type": "TOOL",
+      "entry": "index.html",
+      "permissions": [
+        "inject_system_prompt",
+        "register_instruction"
+      ],
+      "path": "assets/sample_modules/aiyu_heart_v1.1.0.zip",
+      "sha256": "10bfd5ea1eb5358b23120ff3038bcf043a870a419a1906500fc6b327be7f74f9",
+      "files": {
+        "heart_animation.html": {
+          "sha256": "1888549b7073c09567b9a914cad6df0176cc723a57164453ccfbf9b4e8af74bc",
+          "size": 18187,
+          "script": "heart_love-heart_animation.js",
+          "start_line": 295,
+          "script_sha256": "74f3f6f45e77a78da8855ca6dd407b716e66d7dd7c837b3d2e3184946c09c03b"
+        },
+        "index.html": {
+          "sha256": "df0bc2ffd228d97842a5c1e83ddf125ac65cf2beca0d69346372c18da28ca664",
+          "size": 18964,
+          "script": "heart_love-index.js",
+          "start_line": 350,
+          "script_sha256": "9225fb2de07a80224fb7f866774eda9f63e8027e828169fdceeabcc93a5ec81a"
+        },
+        "manifest.json": {
+          "sha256": "87211fcdf34c6513d0bd7a6691d64ed7754ea63c3f5f7af62c829b57431f403c",
+          "size": 768
+        }
+      }
+    },
+    {
+      "id": "image_downloader",
+      "version": "1.0.0",
+      "type": "TOOL",
+      "engine": "quickjs",
+      "js_entry": "main.js",
+      "permissions": [
+        "access_network",
+        "write_chat_history",
+        "write_app_files",
+        "register_instruction"
+      ],
+      "path": "assets/sample_modules/aiyu_image_downloader_v1.0.0.zip",
+      "sha256": "216dd429d34cd6ce5e99ae6dbddb84d718878bf7585579bf7c2b94ffa99c27b9",
+      "files": {
+        "manifest.json": {
+          "sha256": "d7936fba4627c1b37c1ac4aac10690b623ded394f1c9d9f1ded781e31f0d15b4",
+          "size": 671
+        },
+        "main.js": {
+          "sha256": "b5da01cf5615f3e5a04826849261fae64169ed507d9070db37b7394b1cb2ad17",
+          "size": 2274
+        }
+      }
+    },
+    {
+      "id": "token_viewer",
+      "version": "2.2.1",
+      "type": "TOOL",
+      "engine": "hybrid",
+      "js_entry": "main.js",
+      "entry": "index.html",
+      "permissions": [
+        "display_floating_window"
+      ],
+      "permissions_on_install": [
+        "display_floating_window"
+      ],
+      "path": "assets/sample_modules/aiyu_token_viewer_v2.2.1.zip",
+      "sha256": "b12d356ea8ac6fb7735ef2217bb60178f64538ef98c7e89c9fdd83b036f86037",
+      "files": {
+        "index.html": {
+          "sha256": "6ff59cd62e57d66c1266552ccf4234945e487d0594d2cc9d8c4eae9f0e0d5093",
+          "size": 66502,
+          "script": "token_viewer-index.js",
+          "start_line": 645,
+          "script_sha256": "3caa7c9936117a04459485526c4776ad15b3ace3faab1ba876f38962a790fccb"
+        },
+        "main.js": {
+          "sha256": "79b53a22ce97a3580ca50d1b2e230cf72bd1b1fbfd2b1d96f2b1d2c5d08ef7b7",
+          "size": 23407
+        },
+        "manifest.json": {
+          "sha256": "b31f8bc6dae6e1e611138670efa7f5f5044944fec3433fe2806c835277ecb1b8",
+          "size": 874
+        }
+      }
+    }
+  ],
+  "rea_javascript": [
+    {
+      "sources": "modules",
+      "parsed": 2,
+      "ast_nodes": 2563,
+      "functions": 30,
+      "semantic_unknowns": 1083,
+      "evidence_id": "ev_c4ab6fa28dcf9ea689330f4f41900124b9d8c3bf70a6b06cf1e9405b79f0bafd"
+    },
+    {
+      "sources": "inline",
+      "parsed": 3,
+      "ast_nodes": 7066,
+      "functions": 89,
+      "semantic_unknowns": 2722,
+      "evidence_id": "ev_ccb35088191e6ffba878e97d5a3f13e98a96667149d64b298e36319355f49772"
+    }
+  ],
+  "bridge_sites": {
+    "QuickJS": 19,
+    "HTML command": 60,
+    "HTML dispatch": 2
+  },
+  "native_exports": [
+    {
+      "name": "libDemo.so",
+      "sha256": "91a3228493295080e529c0a86a888b940f04743e3f2618e6845c7a7088c94295",
+      "evidence_id": "ev_1674431eca3ae337e9bd6ce477e41789d2813b2397f6c910c24a5613211bb188",
+      "exports": 2273,
+      "java_exports": 17
+    },
+    {
+      "name": "libsherpa-onnx-jni.so",
+      "sha256": "663af3b2d0d89c21e602834f05b41587e4d0fe6f0eabc15cdf196a2389823bc1",
+      "evidence_id": "ev_1aab79889695377658f92d6fc5f006af9c4a39957d257771056b4358a7a447ab",
+      "exports": 126,
+      "java_exports": 126
+    },
+    {
+      "name": "libquickjs-android-wrapper.so",
+      "sha256": "6d7b491080e5c0b6e5f49ff0aced21f120b08c1d1994392ed2f9ef46c0ef6aa7",
+      "evidence_id": "ev_4adbc04e84586c426dd86047e5126a12165921892029c64f54906d5eb21db6d0",
+      "exports": 922,
+      "java_exports": 29
+    },
+    {
+      "name": "libpl_droidsonroids_gif.so",
+      "sha256": "8749489e1ff6c5acdb3e1d8ce98aacfde1abb10f02f1078a91ff3938d60e6d0c",
+      "evidence_id": "ev_6c810351dcc80bd5c4e5a8e020b9d829234f69f77e842d1c3886d2eb2950202c",
+      "exports": 45,
+      "java_exports": 43
+    },
+    {
+      "name": "libandroidx.graphics.path.so",
+      "sha256": "41e9a793c43a0f4fddb19e33f346bace464f30f888ba7b9eaf96294ea115bfb6",
+      "evidence_id": "ev_b9d325f1133e641d2191d23405c2afabad977bd865b634654c206eb23d2accf4",
+      "exports": 1,
+      "java_exports": 0
+    }
+  ],
+  "native_exports_unresolved": [
+    {
+      "path": "lib/arm64-v8a/libSecShell-x86.so",
+      "sha256": "b58788975f76cf76f0f5acc1650389d0716d7168161c22ae0ab485fd1f8cd56c"
+    },
+    {
+      "path": "lib/arm64-v8a/libSecShell.so",
+      "sha256": "52b9018f0ea4b0d2fb98af3951f14bba19d653130d354b6d6c3bbf7a8a4dfe86"
+    }
+  ],
+  "speech": {
+    "models": [
+      {
+        "path": "assets/decoder-epoch-20-avg-1-chunk-16-left-128.onnx",
+        "sha256": "25fce5f4ce6192c83f0b8c412dd076a44776902d2260ad5113313a30b42de21b",
+        "metadata": {
+          "context_size": "2",
+          "vocab_size": "2000"
+        },
+        "inputs": 1,
+        "outputs": 1,
+        "main_inputs": [
+          {
+            "name": "y",
+            "elem_type": 7,
+            "shape": [
+              "N",
+              2
+            ]
+          }
+        ],
+        "main_output": {
+          "name": "decoder_out",
+          "elem_type": 1,
+          "shape": [
+            "N",
+            512
+          ]
+        },
+        "operators": 17,
+        "initializers": {
+          "1": 4
+        }
+      },
+      {
+        "path": "assets/encoder-epoch-20-avg-1-chunk-16-left-128.int8.onnx",
+        "sha256": "89d3bb062c98c75dd6d23a5485633c7b780bd6c2ab5149fe550bae292f64b47b",
+        "metadata": {
+          "onnx.infer": "onnxruntime.quant",
+          "onnx.quant.pre_process": "onnxruntime.quant",
+          "model_type": "zipformer2",
+          "version": "1",
+          "model_author": "k2-fsa",
+          "comment": "streaming zipformer2",
+          "decode_chunk_len": "32",
+          "T": "45",
+          "num_encoder_layers": "2,2,3,4,3,2",
+          "encoder_dims": "192,256,384,512,384,256",
+          "cnn_module_kernels": "31,31,15,15,15,31",
+          "left_context_len": "128,64,32,16,32,64",
+          "query_head_dims": "32,32,32,32,32,32",
+          "value_head_dims": "12,12,12,12,12,12",
+          "num_heads": "4,4,4,8,4,4"
+        },
+        "inputs": 99,
+        "outputs": 99,
+        "main_inputs": [
+          {
+            "name": "x",
+            "elem_type": 1,
+            "shape": [
+              1,
+              45,
+              80
+            ]
+          }
+        ],
+        "main_output": {
+          "name": "encoder_out",
+          "elem_type": 1,
+          "shape": [
+            1,
+            8,
+            512
+          ]
+        },
+        "operators": 4119,
+        "initializers": {
+          "1": 826,
+          "3": 580,
+          "7": 102,
+          "9": 1
+        }
+      },
+      {
+        "path": "assets/joiner-epoch-20-avg-1-chunk-16-left-128.int8.onnx",
+        "sha256": "7c00afc5450290d0e0df2bda461a20c6891110b9f111291396ed57559db8b4e9",
+        "metadata": {
+          "onnx.infer": "onnxruntime.quant",
+          "joiner_dim": "512"
+        },
+        "inputs": 2,
+        "outputs": 1,
+        "main_inputs": [
+          {
+            "name": "encoder_out",
+            "elem_type": 1,
+            "shape": [
+              "N",
+              512
+            ]
+          },
+          {
+            "name": "decoder_out",
+            "elem_type": 1,
+            "shape": [
+              "N",
+              512
+            ]
+          }
+        ],
+        "main_output": {
+          "name": "logit",
+          "elem_type": 1,
+          "shape": [
+            "N",
+            2000
+          ]
+        },
+        "operators": 8,
+        "initializers": {
+          "1": 2,
+          "3": 2
+        }
+      }
+    ],
+    "vocabulary": {
+      "sentencepiece_type": 1,
+      "pieces": 2000,
+      "tokens": 2002,
+      "matching_pairs": 2000,
+      "consecutive_ids": true
+    }
+  },
+  "rea_parent_ids": {
+    "inspect_artifact": "ev_3dc0e879d7485132d8add45aec3fb8aafb71be793e07eed370f01a0dfabab118",
+    "inventory_artifact": "ev_2671bc337a99b67fd5a1a226e406af74deaabda5443a626d46db00328b9d1df4",
+    "project_android_application_graph": "ev_eadc694da974bb96c465a8ba6fd3d391390798a45236963e053db820997ec2fd",
+    "inspect_apk_signature": "ev_786bb750eb5e0ee888fc25f91404717b90bcc0c1de2a51abf067efb6ff553588",
+    "extract_artifact": "ev_242ae602645d20bdfe6c9cf8097c2e65d06a4b256f2a5848957e773091e6cdf6",
+    "inspect_byte_entropy": "ev_217d1c97515d7f5e7155c45fe8f8cbba13fcd24a39a21af7ed221bd87095d9ee",
+    "inspect_elf_dependencies": "ev_9a7530a036216ea155abc9f5f12a9625040b2612e985a2fa8609685133a1264b",
+    "analyze_javascript_application": "ev_5e97420343f3d198bb1cf0c320082e45dbf8b4ae2680224ddd441f53278d0673"
+  },
+  "rea_open_questions": [
+    {
+      "unknown_id": "unk_47e93efbaff8ca089a370fc09763f34e15e930f701294c306c6befcab01ace51",
+      "domain": "aiyu.android.exports",
+      "question": "爱语 2.10.4 的私聊、记忆和整包备份如何记录归属、顺序、引用、媒体与状态？仅有界面入口和独立人设文件，未取得同一虚构角色的配对导出。",
+      "status": "open",
+      "required_authority": "controlled-replay"
+    },
+    {
+      "unknown_id": "unk_f7a94c67bbfe7f101723f1c2c0f82ba81fc57f8ba97690825b8e9b19fc6ae929",
+      "domain": "aiyu.android.business-methods",
+      "question": "爱语 2.10.4（21004）中清单声明的业务类及其方法体对应哪些真实实现？交付 APK 的常规 classes.dex 没有 com.shuoshuo.aiyu 类定义，且其索引空间与内置基线配置不一致。",
+      "status": "open",
+      "required_authority": "shipped-artifact"
+    }
+  ]
+}

@@ -13,11 +13,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,19 +35,34 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.data.model.*
+import com.ai.assistance.operit.api.image.PublicImageSource
 import com.ai.assistance.operit.api.audio.MessageVoicePlayer
 import com.ai.assistance.operit.data.db.GroupInboxRow
 import androidx.core.content.ContextCompat
@@ -53,16 +71,23 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+// Shared with the page-plugin snapshot so a role keeps the same avatar colour and initial in every surface.
+internal val roleAvatarPalette=listOf(0xFF95566F.toInt(),0xFF487366.toInt(),0xFF4F7398.toInt(),0xFF756195.toInt())
+internal fun roleAvatarArgb(id:String):Int {
+    val hash=id.hashCode().toLong().let { if(it<0)-it else it }
+    return roleAvatarPalette[(hash%roleAvatarPalette.size).toInt()]
+}
+internal fun roleInitial(name:String)=if(name.isEmpty())"AI" else name.substring(0,name.offsetByCodePoints(0,1))
+
 @Composable internal fun RoleAvatar(name: String, id: String, size: Dp=48.dp) {
-    val colors=listOf(Color(0xFF95566F),Color(0xFF487366),Color(0xFF4F7398),Color(0xFF756195))
-    val tint=colors[(id.hashCode().toLong().let { if(it<0)-it else it }%colors.size).toInt()]
-    val initial=if(name.isEmpty())"AI"else name.substring(0,name.offsetByCodePoints(0,1))
+    val tint=Color(roleAvatarArgb(id))
+    val initial=roleInitial(name)
     Box(Modifier.size(size).clip(RoundedCornerShape(size*0.32f)).background(Brush.linearGradient(listOf(tint,lerp(tint,Color.Black,0.12f)))),contentAlignment=Alignment.Center) {
         Text(initial,color=Color.White,fontSize=(size.value*0.40).sp,fontWeight=FontWeight.Medium)
     }
 }
 
-@Composable internal fun ColumnScope.MessengerPage(state: CompanionState,vm: CompanionViewModel,onSettings:()->Unit,onRoles:()->Unit,onEditRole:(String)->Unit,onOpenConnections:()->Unit,onErrorHelp:(String)->Unit,onMessageImagePick:(RoleAccessScope,String)->Unit,onMessageFilePick:(RoleAccessScope,String)->Unit,onReadingFilePick:(RoleAccessScope)->Unit,onStickerPick:(RoleAccessScope)->Unit,onWallpaperPick:(RoleAccessScope)->Unit,onPortraitPick:(RoleAccessScope,String)->Unit,openActivityChatId:String?=null,openActivityType:String?=null,openActivityId:String?=null,onActivityOpened:()->Unit={}) {
+@Composable internal fun ColumnScope.MessengerPage(state: CompanionState,vm: CompanionViewModel,onService:(ServiceScreen)->Unit,onRoles:()->Unit,onMoments:()->Unit,onEditRole:(String)->Unit,inbox:InboxNavigation,onMessageRecovery:(String)->Unit,onMessageImagePick:(RoleAccessScope,String)->Unit,onMessageFilePick:(RoleAccessScope,String)->Unit,onReadingFilePick:(RoleAccessScope)->Unit,onStickerPick:(RoleAccessScope)->Unit,onWallpaperPick:(RoleAccessScope)->Unit,onPortraitPick:(RoleAccessScope,String)->Unit,openActivityChatId:String?=null,openActivityType:String?=null,openActivityId:String?=null,onActivityOpened:()->Unit={}) {
     var contactToStart by remember { mutableStateOf<RoleEntity?>(null) }
     var connectionRequired by remember { mutableStateOf(false) }
     var forwardingMessage by remember { mutableStateOf<String?>(null) }
@@ -80,13 +105,13 @@ import java.util.Locale
     if(state.groupEditor!=null){GroupEditorPage(state,vm,state.groupEditor.original,vm::closeGroupEditor);return}
     if(connectionRequired)AlertDialog(
         onDismissRequest={connectionRequired=false},
-        title={Text("先添加模型连接")},
-        text={Text("当前还没有已保存的模型服务。添加并保存连接后，就可以和角色聊天。")},
-        confirmButton={TextButton(onClick={connectionRequired=false;onOpenConnections()}){Text("添加模型连接")}},
+        title={Text("先添加模型服务")},
+        text={Text("当前还没有已保存的模型服务。填好服务地址和 API Key 后，就可以和角色聊天。")},
+        confirmButton={TextButton(onClick={connectionRequired=false;onService(ServiceScreen.MODELS)}){Text("添加模型服务")}},
         dismissButton={TextButton(onClick={connectionRequired=false}){Text("暂不")}}
     )
     if(state.group!=null)key(state.group.selectionId){GroupConversationPage(state,vm)}
-    else if(state.chatId==null) InboxPage(state,vm,onRoles,onEditRole,{vm.beginGroupEditor(null)},openContact) else key(state.chatId) { ConversationPage(state,vm,onSettings,onErrorHelp,onMessageImagePick,onMessageFilePick,onReadingFilePick,onStickerPick,onWallpaperPick,onPortraitPick,openActivityChatId,openActivityType,openActivityId,onActivityOpened,pendingForwardDraft,{pendingForwardDraft=null},{forwardingMessage=it}) }
+    else if(state.chatId==null) InboxPage(state,vm,inbox,onRoles,onEditRole,{vm.beginGroupEditor(null)},openContact,onMoments) else key(state.chatId) { ConversationPage(state,vm,onService,onMessageRecovery,onMessageImagePick,onMessageFilePick,onReadingFilePick,onStickerPick,onWallpaperPick,onPortraitPick,openActivityChatId,openActivityType,openActivityId,onActivityOpened,pendingForwardDraft,{pendingForwardDraft=null},{forwardingMessage=it}) }
     forwardingMessage?.let {forwardedText->AlertDialog(
         onDismissRequest={forwardingMessage=null},
         title={Text("转发到聊天")},
@@ -107,7 +132,7 @@ import java.util.Locale
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable private fun ColumnScope.InboxPage(state: CompanionState,vm: CompanionViewModel,onRoles:()->Unit,onEditRole:(String)->Unit,onCreateGroup:()->Unit,onOpenContact:(RoleEntity,ConversationCard?)->Unit) {
+@Composable private fun InboxPage(state: CompanionState,vm: CompanionViewModel,inbox:InboxNavigation,onRoles:()->Unit,onEditRole:(String)->Unit,onCreateGroup:()->Unit,onOpenContact:(RoleEntity,ConversationCard?)->Unit,onMoments:()->Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var addMenu by remember { mutableStateOf(false) }
@@ -115,91 +140,119 @@ import java.util.Locale
     var deletingRole by remember { mutableStateOf<RoleDeleteRequest?>(null) }
     var menuRoleId by remember { mutableStateOf<String?>(null) }
     BackHandler(searching){search="";searching=false}
-    val headerArtwork = LocalCompanionThemeArtwork.current
-    Box(Modifier.fillMaxWidth().height(if(headerArtwork==null)56.dp else 68.dp)) {
-        headerArtwork?.let { ThemeHeaderArtwork(it,Modifier.matchParentSize()) }
-        Text("聊天",Modifier.align(Alignment.Center),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
-        Row(Modifier.align(Alignment.CenterEnd).padding(end=8.dp),verticalAlignment=Alignment.CenterVertically) {
-            IconButton(onClick={searching=!searching;if(!searching)search=""}){Icon(Icons.Default.Search,if(searching)"关闭搜索"else"搜索角色、群聊或最近消息")}
-            Box {
-                IconButton(enabled=!state.working,onClick={addMenu=true}){Icon(Icons.Default.Add,"角色管理或创建群聊")}
-                DropdownMenu(expanded=addMenu,onDismissRequest={addMenu=false}) {
-                    DropdownMenuItem(text={Text("角色管理")},leadingIcon={Icon(Icons.Default.PersonAdd,null)},onClick={addMenu=false;onRoles()})
-                    DropdownMenuItem(text={Text("创建群聊")},leadingIcon={Icon(Icons.Default.Groups,null)},onClick={addMenu=false;onCreateGroup()})
+    val listState = rememberLazyListState()
+    val allowSwipe = !searching && !addMenu && menuRoleId == null && deleting == null && deletingRole == null
+    InboxPager(state, vm, inbox, allowSwipe) { openManagement ->
+        val headerArtwork = LocalCompanionThemeArtwork.current
+        Box(Modifier.fillMaxWidth().height(if(headerArtwork==null)56.dp else 68.dp)) {
+            headerArtwork?.let { ThemeHeaderArtwork(it,Modifier.matchParentSize()) }
+            Text("聊天", Modifier.align(Alignment.Center).semantics {
+                if (allowSwipe) customActions = listOf(CustomAccessibilityAction("打开应用管理") { openManagement(); true })
+            }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.align(Alignment.CenterEnd).padding(end=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                IconButton(onClick={searching=!searching;if(!searching)search=""}){Icon(Icons.Default.Search,if(searching)"关闭搜索"else"搜索角色、群聊或最近消息")}
+                Box {
+                    IconButton(enabled=!state.working,onClick={addMenu=true}){Icon(Icons.Default.Add,"伙伴管理或创建群聊")}
+                    DropdownMenu(expanded=addMenu,onDismissRequest={addMenu=false}) {
+                        DropdownMenuItem(text={Text("伙伴管理")},leadingIcon={Icon(Icons.Default.PersonAdd,null)},onClick={addMenu=false;onRoles()})
+                        DropdownMenuItem(text={Text("创建群聊")},leadingIcon={Icon(Icons.Default.Groups,null)},onClick={addMenu=false;onCreateGroup()})
+                    }
                 }
             }
         }
-    }
-    HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.45f))
-    if(searching) OutlinedTextField(search,{search=it},Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=8.dp),singleLine=true,
-        label={Text("搜索角色、群聊或最近消息")},leadingIcon={Icon(Icons.Default.Search,null)},
-        trailingIcon={IconButton(onClick={search="";searching=false}){Icon(Icons.Default.Close,"关闭搜索")}},shape=RoundedCornerShape(18.dp))
-    ToolHistory(state.toolInvocations)
-    val contacts=state.roles.map { role ->
-        InboxEntry.Contact(role,state.inbox.firstOrNull { it.roleId==role.id && it.spaceId==role.spaceId })
-    }.filter { entry -> search.isBlank() || entry.role.name.contains(search,true) ||
-        entry.card?.preview?.contains(search,true)==true || entry.card?.title?.contains(search,true)==true }
-    val groups=state.groupInbox.filter {search.isBlank()||it.title.contains(search,true)||it.preview?.contains(search,true)==true}
-    val entries=buildList {
-        contacts.forEach {add(it)}
-        groups.forEach {add(InboxEntry.Group(it))}
-    }.sortedWith(compareByDescending<InboxEntry>{it.pinned}.thenByDescending {it.updatedAt}.thenBy {it.sortName})
-    Box(Modifier.weight(1f).fillMaxWidth()) {
-        if(entries.isEmpty()) Column(Modifier.align(Alignment.Center).padding(32.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-            Surface(shape=CircleShape,color=MaterialTheme.colorScheme.surfaceVariant) { Icon(Icons.Default.Forum,null,Modifier.padding(24.dp).size(36.dp),tint=MaterialTheme.colorScheme.primary) }
-            Text(if(search.isNotBlank())"没有找到匹配的角色或群聊"else"添加一位角色",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(top=24.dp))
-            Text(if(search.isNotBlank())"试试角色名或最近消息中的文字"else"创建角色后，就能从这里打开专属聊天。",color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(top=8.dp,bottom=20.dp))
-            if(search.isBlank())Button(onClick=onRoles,shape=RoundedCornerShape(16.dp)){Text("添加角色")}
-        } else LazyColumn(contentPadding=PaddingValues(top=2.dp,bottom=88.dp)) {
-            items(entries,key={it.key}) { entry->
-                if(entry is InboxEntry.Group)GroupInboxItem(entry.row,state,vm)
-                else {
-                val contact=entry as InboxEntry.Contact
-                val role=contact.role
-                val card=contact.card
-                // A role exists before its first chat; its edit/delete actions must not depend on a conversation card.
-                Surface(color=MaterialTheme.colorScheme.surface,modifier=Modifier.fillMaxWidth().combinedClickable(
-                    enabled=!state.working,onClick={onOpenContact(role,card)},onLongClick={menuRoleId=role.id},onLongClickLabel="角色和对话操作"
-                )) {
-                    Row(Modifier.padding(start=16.dp,end=4.dp,top=14.dp,bottom=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                        PortraitAvatar(role.name,role.scope(),vm,58.dp)
-                        Column(Modifier.weight(1f).padding(start=14.dp,end=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                            Row(verticalAlignment=Alignment.CenterVertically) {
-                                if(card?.pinned==true)Icon(Icons.Default.PushPin,"已置顶",Modifier.size(16.dp),tint=MaterialTheme.colorScheme.primary)
-                                Text(role.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                card?.let { Text(timeLabel(it.updatedAt ?: it.createdAt),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-                            }
-                            Text(if(card==null)"点击开始聊天"else if(state.busyChat==card.chatId)if(state.thinking)"正在思考…"else"正在输入…"else card.preview?.replace('\n',' ') ?: "暂无消息",
-                                color=if(card!=null&&state.busyChat==card.chatId)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                style=MaterialTheme.typography.bodyMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.45f))
+        if(searching) OutlinedTextField(search,{search=it},Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=8.dp),singleLine=true,
+            label={Text("搜索角色、群聊或最近消息")},leadingIcon={Icon(Icons.Default.Search,null)},
+            trailingIcon={IconButton(onClick={search="";searching=false}){Icon(Icons.Default.Close,"关闭搜索")}},shape=RoundedCornerShape(18.dp))
+        ToolHistory(state.toolInvocations)
+        val contacts=state.roles.map { role ->
+            InboxEntry.Contact(role,state.inbox.firstOrNull { it.roleId==role.id && it.spaceId==role.spaceId })
+        }.filter { entry -> search.isBlank() || entry.role.name.contains(search,true) ||
+            entry.card?.preview?.contains(search,true)==true || entry.card?.title?.contains(search,true)==true }
+        val groups=state.groupInbox.filter {search.isBlank()||it.title.contains(search,true)||it.preview?.contains(search,true)==true}
+        val entries=buildList {
+            contacts.forEach {add(it)}
+            groups.forEach {add(InboxEntry.Group(it))}
+        }.sortedWith(compareByDescending<InboxEntry>{it.pinned}.thenByDescending {it.updatedAt}.thenBy {it.sortName})
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                Modifier.widthIn(max = 760.dp).fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                if (!searching) item("star-banner") { StarBanner("星语", onMoments = onMoments) }
+                if (entries.isEmpty()) item("empty-inbox") {
+                    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Surface(shape=CircleShape,color=MaterialTheme.colorScheme.secondaryContainer) {
+                            Icon(Icons.Default.Forum, null, Modifier.padding(16.dp).size(28.dp), tint=MaterialTheme.colorScheme.onSecondaryContainer)
                         }
-                        Box {
-                            IconButton(enabled=!state.working,onClick={menuRoleId=role.id}){Icon(Icons.Default.MoreVert,"${role.name}的角色和对话操作",Modifier.size(20.dp))}
-                            DropdownMenu(expanded=menuRoleId==role.id,onDismissRequest={menuRoleId=null}) {
-                                DropdownMenuItem(text={Text("编辑角色")},leadingIcon={Icon(Icons.Default.Edit,null)},enabled=!state.working,
-                                    onClick={menuRoleId=null;onEditRole(role.id)})
-                                if(card!=null) {
-                                DropdownMenuItem(
-                                    text={Text(if(card.pinned)"取消置顶"else"置顶对话")},
-                                    leadingIcon={Icon(Icons.Default.PushPin,null)},
-                                    enabled=!state.working,
-                                    onClick={menuRoleId=null;vm.setPinned(role.scope(),card.chatId,!card.pinned)}
-                                )
-                                DropdownMenuItem(
-                                    text={Text("删除对话",color=MaterialTheme.colorScheme.error)},
-                                    leadingIcon={Icon(Icons.Default.Delete,null,tint=MaterialTheme.colorScheme.error)},
-                                    enabled=!state.working,
-                                    onClick={menuRoleId=null;vm.chatMemorySourceCount(role.scope(),card.chatId){count->deleting=ChatDeleteRequest(card,count)}}
-                                )
+                        Text(if(search.isNotBlank())"没有找到匹配的角色或群聊"else"添加一位角色",
+                            style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(top=12.dp,bottom=8.dp))
+                        if(search.isBlank()) Button(onClick=onRoles) { Text("添加角色") }
+                    }
+                }
+                items(entries,key={it.key}) { entry->
+                    if(entry is InboxEntry.Group) {
+                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))) { GroupInboxItem(entry.row,state,vm) }
+                    }
+                    else {
+                    val contact=entry as InboxEntry.Contact
+                    val role=contact.role
+                    val card=contact.card
+                    // A role exists before its first chat; its edit/delete actions must not depend on a conversation card.
+                    val cardShape = RoundedCornerShape(topStart = 22.dp, topEnd = 16.dp, bottomEnd = 22.dp, bottomStart = 16.dp)
+                    Surface(
+                        shape = cardShape,
+                        color = if (card?.pinned == true) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.46f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                        modifier=Modifier.fillMaxWidth().clip(cardShape).combinedClickable(
+                        enabled=!state.working,onClick={onOpenContact(role,card)},onLongClick={menuRoleId=role.id},onLongClickLabel="角色和对话操作"
+                    )) {
+                        Row(Modifier.padding(start=16.dp,end=4.dp,top=14.dp,bottom=14.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Box(Modifier.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.52f),
+                                RoundedCornerShape(18.dp)).padding(3.dp)) {
+                                PortraitAvatar(role.name,role.scope(),vm,50.dp)
+                            }
+                            Column(Modifier.weight(1f).padding(start=14.dp,end=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    if(card?.pinned==true)Icon(Icons.Default.PushPin,"已置顶",Modifier.size(16.dp),tint=MaterialTheme.colorScheme.primary)
+                                    Text(role.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    card?.let { Text(timeLabel(it.updatedAt ?: it.createdAt),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
                                 }
-                                DropdownMenuItem(text={Text("删除角色",color=MaterialTheme.colorScheme.error)},
-                                    leadingIcon={Icon(Icons.Default.PersonRemove,null,tint=MaterialTheme.colorScheme.error)},enabled=!state.working,
-                                    onClick={menuRoleId=null;vm.roleChatCount(role.scope()){count->deletingRole=RoleDeleteRequest(role,count)}})
+                                // 渐进暖化：无对话时不写「点击开始聊天」这种指令式文案，改用角色声音，让列表读起来像有人在等。
+                                Text(if(card==null)"${role.name}在等你"else if(state.busyChat==card.chatId)if(state.thinking)"正在思考…"else"正在输入…"else card.preview?.replace('\n',' ') ?: "暂无消息",
+                                    color=if(card!=null&&state.busyChat==card.chatId)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style=MaterialTheme.typography.bodyMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            }
+                            Box {
+                                IconButton(enabled=!state.working,onClick={menuRoleId=role.id}){Icon(Icons.Default.MoreVert,"${role.name}的角色和对话操作",Modifier.size(20.dp))}
+                                DropdownMenu(expanded=menuRoleId==role.id,onDismissRequest={menuRoleId=null}) {
+                                    DropdownMenuItem(text={Text("编辑角色")},leadingIcon={Icon(Icons.Default.Edit,null)},enabled=!state.working,
+                                        onClick={menuRoleId=null;onEditRole(role.id)})
+                                    if(card!=null) {
+                                    DropdownMenuItem(
+                                        text={Text(if(card.pinned)"取消置顶"else"置顶对话")},
+                                        leadingIcon={Icon(Icons.Default.PushPin,null)},
+                                        enabled=!state.working,
+                                        onClick={menuRoleId=null;vm.setPinned(role.scope(),card.chatId,!card.pinned)}
+                                    )
+                                    DropdownMenuItem(
+                                        text={Text("删除对话",color=MaterialTheme.colorScheme.error)},
+                                        leadingIcon={Icon(Icons.Default.Delete,null,tint=MaterialTheme.colorScheme.error)},
+                                        enabled=!state.working,
+                                        onClick={menuRoleId=null;vm.chatMemorySourceCount(role.scope(),card.chatId){count->deleting=ChatDeleteRequest(card,count)}}
+                                    )
+                                    }
+                                    DropdownMenuItem(text={Text("删除角色",color=MaterialTheme.colorScheme.error)},
+                                        leadingIcon={Icon(Icons.Default.PersonRemove,null,tint=MaterialTheme.colorScheme.error)},enabled=!state.working,
+                                        onClick={menuRoleId=null;vm.roleChatCount(role.scope()){count->deletingRole=RoleDeleteRequest(role,count)}})
+                                }
                             }
                         }
                     }
-                }
-                HorizontalDivider(Modifier.padding(start=86.dp),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.4f))
+                    }
                 }
             }
         }
@@ -210,7 +263,7 @@ import java.util.Locale
     deleting?.let { request->
         val card=request.card
         AlertDialog(onDismissRequest={if(!state.working)deleting=null},title={Text("删除与${card.roleName}的这段对话？")},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Text("本机消息和这段对话关联的共同活动将被删除，无法撤销。角色和共享家园会保留，可重新开始聊天。")
+            Text("本机消息和这段对话关联的共同活动将被删除，无法撤销。角色会保留，可重新开始聊天。")
             if(request.dependencies>0) {
                 Text("这段对话是 ${request.dependencies} 条提炼记忆的来源，请选择如何处理。",fontWeight=FontWeight.SemiBold)
                 Row(Modifier.fillMaxWidth().clickable {deleting=request.copy(disposition="detach")},verticalAlignment=Alignment.CenterVertically){RadioButton(request.disposition=="detach",{deleting=request.copy(disposition="detach")});Text("保留记忆，断开来源")}
@@ -226,16 +279,24 @@ private sealed class InboxEntry(val key:String,val pinned:Boolean,val updatedAt:
     class Group(val row:GroupInboxRow):InboxEntry("group:${row.spaceId}:${row.groupId}",false,row.updatedAt?:0L,row.title)
 }
 private data class ForwardDraft(val scope:RoleAccessScope,val chatId:String,val text:String)
-private data class TimelineBubble(val key:String,val text:String,val message:MessageEntity?,val last:Boolean,val attachment:MessageAttachment?=null,val material:MessageMaterial?=null,val sticker:MessageSticker?=null,val voice:MessageVoice?=null,val reactions:List<MessageReaction> = emptyList(),val generated:GeneratedImage?=null,val timeSeparator:String?=null)
-private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,TRANSLATE,SPEAK }
+private data class TimelineBubble(val key:String,val text:String,val message:MessageEntity?,val last:Boolean,val attachment:MessageAttachment?=null,val material:MessageMaterial?=null,val sticker:MessageSticker?=null,val voice:MessageVoice?=null,val reactions:List<MessageReaction> = emptyList(),val generated:GeneratedImage?=null,val timeSeparator:String?=null,val toolRecords:List<ToolInvocationRecord> = emptyList())
+private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,TRANSLATE,SPEAK,EXPORT,EXTRACT,SELECT_UP,SELECT_DOWN,RECALL }
 
-@Composable private fun ColumnScope.ConversationPage(state: CompanionState,vm: CompanionViewModel,onSettings:()->Unit,onErrorHelp:(String)->Unit,onMessageImagePick:(RoleAccessScope,String)->Unit,onMessageFilePick:(RoleAccessScope,String)->Unit,onReadingFilePick:(RoleAccessScope)->Unit,onStickerPick:(RoleAccessScope)->Unit,onWallpaperPick:(RoleAccessScope)->Unit,onPortraitPick:(RoleAccessScope,String)->Unit,openActivityChatId:String?,openActivityType:String?,openActivityId:String?,onActivityOpened:()->Unit,pendingForwardDraft:ForwardDraft?,onForwardConsumed:()->Unit,onForwardMessage:(String)->Unit) {
+@Composable private fun ColumnScope.ConversationPage(state: CompanionState,vm: CompanionViewModel,onService:(ServiceScreen)->Unit,onMessageRecovery:(String)->Unit,onMessageImagePick:(RoleAccessScope,String)->Unit,onMessageFilePick:(RoleAccessScope,String)->Unit,onReadingFilePick:(RoleAccessScope)->Unit,onStickerPick:(RoleAccessScope)->Unit,onWallpaperPick:(RoleAccessScope)->Unit,onPortraitPick:(RoleAccessScope,String)->Unit,openActivityChatId:String?,openActivityType:String?,openActivityId:String?,onActivityOpened:()->Unit,pendingForwardDraft:ForwardDraft?,onForwardConsumed:()->Unit,onForwardMessage:(String)->Unit) {
     val role=state.roles.firstOrNull { it.scope()==state.scope }
     val chat=state.chats.firstOrNull { it.id==state.chatId }
     val config=state.configs.firstOrNull {it.id==chat?.configId}
     DisposableEffect(vm,chat?.id){onDispose {vm.endVoiceConversation()}}
-    var draft by remember { mutableStateOf("") }
+    var draftValue by remember(role?.spaceId, chat?.id) { mutableStateOf(TextFieldValue()) }
+    val draft = draftValue.text
+    fun replaceDraft(text: String) {
+        draftValue = TextFieldValue(text, selection = TextRange(text.length))
+    }
     var pendingQuote by remember(chat?.id) { mutableStateOf<MessageQuoteSnapshot?>(null) }
+    var pickingOpening by remember(chat?.id) { mutableStateOf(false) }
+    val followUp = chat?.id?.let(state.followUps::get)?.takeIf { it.scope == role?.scope() }
+    val queueAnchor = state.followUpAnchor?.takeIf { chat != null && state.busyChat == chat.id && state.busyScope == role?.scope() }
+    val mayChooseOpening = chat != null && role != null && !role.isRaw() && state.messages.isEmpty() && state.chatOpenings.size > 1
     var options by remember { mutableStateOf(false) }
     var appearance by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<MessageEntity?>(null) }
@@ -247,17 +308,24 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
     var relationships by remember {mutableStateOf(false)}
     var memories by remember {mutableStateOf(false)}
     var library by remember { mutableStateOf(false) }
+    var statisticsOpen by rememberSaveable(role?.id, role?.spaceId, chat?.id) { mutableStateOf(false) }
+    var contactOpen by remember(role?.scope(), chat?.id) { mutableStateOf(false) }
+    var contextOpen by remember(role?.spaceId, chat?.id) { mutableStateOf(false) }
     var messageMenuKey by remember { mutableStateOf<String?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
-    var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedMessageIds by remember(chat?.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var recalling by remember(chat?.id) { mutableStateOf<MessageEntity?>(null) }
     var deleteTargets by remember { mutableStateOf<List<MessageEntity>?>(null) }
     var translationSource by remember { mutableStateOf<MessageEntity?>(null) }
     var translationRequest by remember { mutableStateOf<MessageEntity?>(null) }
     var translatedMessage by remember { mutableStateOf<Pair<MessageEntity,String>?>(null) }
     var translationObservedWorking by remember { mutableStateOf(false) }
     var highlighted by remember { mutableStateOf<String?>(null) }
-    var addMenu by remember { mutableStateOf(false) }
+    var composerPanel by remember { mutableStateOf<ChatComposerPanel?>(null) }
+    var voiceDevices by remember { mutableStateOf<ChatVoiceDevices?>(null) }
     var linkDialog by remember { mutableStateOf(false) }
+    var heartDialog by remember(role?.spaceId, chat?.id, config) { mutableStateOf(false) }
+    var imageLinkDialog by remember(role?.spaceId, chat?.id, config) { mutableStateOf(false) }
     var stickerLibrary by remember {mutableStateOf(false)}
     var imageGeneration by remember {mutableStateOf(false)}
     var readingLibrary by remember {mutableStateOf(false)}
@@ -281,9 +349,45 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
     var voiceConversationStart by remember {mutableStateOf(false)}
     var voiceCaptureStart by remember(role?.id,chat?.id) {mutableStateOf(false)}
     val context=LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val inputFocus = remember { FocusRequester() }
+    var requestTyping by remember { mutableStateOf(false) }
+    LaunchedEffect(requestTyping, sharedActivities, chat?.id) {
+        if (requestTyping && chat != null && !sharedActivities) {
+            inputFocus.requestFocus()
+            keyboard?.show()
+            requestTyping = false
+        }
+    }
+    fun hideInput() {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        composerPanel = null
+    }
+    BackHandler(!sharedActivities && (composerPanel != null || voiceDevices != null || state.voiceRecording)) {
+        if (state.voiceRecording) vm.cancelVoiceCapture()
+        else {
+            composerPanel = null
+            voiceDevices = null
+        }
+    }
+    fun toggleComposerPanel(target: ChatComposerPanel) {
+        val open = composerPanel != target
+        hideInput()
+        voiceDevices = null
+        if (open) composerPanel = target
+    }
     val microphonePermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)voiceCaptureStart=true else vm.microphonePermissionDenied()}
     val conversationMicrophonePermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)voiceConversationStart=true else vm.microphonePermissionDenied()}
-    LaunchedEffect(vm,chat?.id){vm.speechDrafts.collect {text->draft=if(draft.isBlank())text.take(12000) else (draft+"\n"+text).take(12000)}}
+    LaunchedEffect(vm,chat?.id) {
+        vm.speechDrafts.collect { text ->
+            val current = draftValue.text
+            replaceDraft((if (current.isBlank()) text else current + "\n" + text).take(12000))
+            voiceDevices = null
+            requestTyping = true
+        }
+    }
     val opened=remember { System.currentTimeMillis() }
     val palette=chatPalette(state.appearance?.palette ?: LocalCompanionChatPalette.current,companionIsDark())
     val scroll=rememberLazyListState()
@@ -295,10 +399,13 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
         if(live?.state==MessageState.CANCELLED || live?.state==MessageState.FAILED || !animate)revealed=available.size
         else while(revealed<available.size) { if(revealed>0)delay(450);revealed++ }
     }
-    val timeline=remember(state.messages,state.attachments,state.materials,state.messageStickers,state.messageVoices,state.messageReactions,state.generatedImages,chat?.openingMessage,live?.id,revealed) {
+    val toolsByReply = remember(state.toolInvocations) { state.toolInvocations.groupBy { it.assistantId } }
+    val timeline=remember(state.messages,state.attachments,state.materials,state.messageStickers,state.messageVoices,state.messageReactions,state.generatedImages,chat?.openingMessage,chat?.createdAt,live?.id,revealed,toolsByReply) {
         buildList {
             val events=mutableListOf<Pair<Long,List<TimelineBubble>>>()
-            if(!chat?.openingMessage.isNullOrEmpty())events+=(chat!!.createdAt to listOf(TimelineBubble("opening",chat.openingMessage,null,true)))
+            val opening = chat?.takeIf { it.openingMessage.isNotEmpty() }?.let {
+                it.createdAt to listOf(TimelineBubble("opening", it.openingMessage, null, true))
+            }
             state.messages.forEach { message ->
                 val attachment=state.attachments.firstOrNull {it.messageId==message.id}
                 val material=state.materials.firstOrNull {it.messageId==message.id}
@@ -308,6 +415,9 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
                 val parts=ChatBubbles.visible(message.content,message.kind=="assistant"&&message.bubbleStyle=="short",message.state in activeStates)
                 val visible=if(message.id==live?.id)parts.take(revealed)else parts
                 val bubbles=buildList {
+                    val tools = toolsByReply[message.id]
+                    // Use the persisted assistant ID once, even when one reply is displayed in several bubbles.
+                    if (message.kind == "assistant" && tools != null) add(TimelineBubble("tools:${message.id}", "", null, true, toolRecords = tools))
                     if(visible.isEmpty()&&(attachment!=null||material!=null||sticker!=null||voice!=null))add(TimelineBubble(message.id+":content","",message,true,attachment,material,sticker,voice,reactions))
                     else visible.forEachIndexed { i,text->add(TimelineBubble(message.id+":"+i,text,message,i==visible.lastIndex,attachment.takeIf {i==0},material.takeIf {i==0},sticker.takeIf {i==0},voice.takeIf {i==0},reactions.takeIf {i==visible.lastIndex}.orEmpty())) }
                     if(message.state==MessageState.FAILED || message.state==MessageState.CANCELLED)add(TimelineBubble(message.id+":status","",message,true))
@@ -317,7 +427,8 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
             state.generatedImages.forEach {image->events+=image.createdAt to listOf(TimelineBubble("generated:${image.id}","",null,true,generated=image))}
             var previousTime:Long?=null
             var previousDay:String?=null
-            events.sortedWith(compareBy<Pair<Long,List<TimelineBubble>>>{it.first}.thenBy {it.second.firstOrNull()?.key.orEmpty()}).forEach {(createdAt,bubbles)->
+            ChatBubbles.orderTimeline(events, opening)
+            events.forEach {(createdAt,bubbles)->
                 val day=SimpleDateFormat("yyyyMMdd",Locale.CHINA).format(Date(createdAt))
                 // Group nearby messages under one time label so repeated per-bubble timestamps do not fragment the conversation.
                 val needsTimeLabel=previousTime?.let {createdAt-it>=5*60*1000||day!=previousDay}?:true
@@ -332,16 +443,54 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
     }
     val typing=state.busyChat==state.chatId || (live!=null && revealed<available.size)
     var following by remember { mutableStateOf(true) }
+    val sendPreferences = remember(context) { context.getSharedPreferences("private-send", android.content.Context.MODE_PRIVATE) }
+    val delayKey = "merge-seconds-${chat?.id}"
+    var mergeSeconds by remember(delayKey) { mutableIntStateOf(sendPreferences.getInt(delayKey, 0)) }
+    var selectingDelay by remember(chat?.id) { mutableStateOf(false) }
+    var queuedText by remember(role?.spaceId, chat?.id) { mutableStateOf("") }
+    var secondsLeft by remember(chat?.id) { mutableIntStateOf(0) }
+    val privacyState by vm.privacy.state.collectAsState()
+    val plainText = pendingQuote == null && state.pendingImage == null && state.pendingMaterial == null && state.pendingSticker == null
+    val paused = draft.isNotEmpty() || !plainText || options || selectingDelay || !privacyState.foreground ||
+        !privacyState.canAccess || state.working || state.busyChat != null || state.voiceRecording || state.recordedVoice != null ||
+        state.voiceConversation != null || state.generatingImageId != null || voiceDevices != null || sharedActivities
+    fun releaseText(sendNow: Boolean) {
+        val text = if (draftValue.text.isEmpty()) queuedText else "$queuedText\n${draftValue.text}"
+        queuedText = ""
+        secondsLeft = 0
+        replaceDraft(text)
+        if (sendNow && chat != null && vm.state.value.chatId == chat.id && vm.state.value.scope == role?.scope() &&
+            vm.privacy.state.value.foreground && vm.privacy.state.value.canAccess) {
+            vm.send(text, pendingQuote) {
+                if (draftValue.text == text) replaceDraft("")
+                pendingQuote = null
+            }
+        }
+    }
+    LaunchedEffect(queuedText, paused, chat?.id) {
+        if (queuedText.isNotEmpty() && !paused) {
+            while (secondsLeft > 0) {
+                delay(1000)
+                secondsLeft--
+            }
+            // 倒计时结束时再次检查输入，防止组合更新前的一次键入被一并发出。
+            if (draftValue.text.isEmpty() && pendingQuote == null && vm.state.value.let {
+                    it.pendingImage == null && it.pendingMaterial == null && it.pendingSticker == null
+                }) releaseText(true)
+        }
+    }
     LaunchedEffect(pendingForwardDraft,chat?.id,role?.id,role?.spaceId) {
         val forwarded=pendingForwardDraft
         if(forwarded!=null&&forwarded.chatId==chat?.id&&forwarded.scope==role?.scope()) {
-            draft=forwarded.text.take(12000)
+            replaceDraft(forwarded.text.take(12000))
+            voiceDevices = null
             onForwardConsumed()
         }
     }
     val dragging by scroll.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(dragging,scroll.canScrollForward) { if(!scroll.canScrollForward)following=true else if(dragging)following=false }
-    LaunchedEffect(timeline.size,timeline.lastOrNull()?.text,typing,following) {
+    LaunchedEffect(dragging) { if (dragging) hideInput() }
+    LaunchedEffect(timeline.size,timeline.lastOrNull()?.text,typing,following,composerPanel) {
         if(following && state.focusMessageId==null) {
             withFrameNanos { }
             val last=scroll.layoutInfo.totalItemsCount-1
@@ -357,13 +506,14 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
             vm.clearMessageFocus()
         }
     }
+    fun copyText(text: String) {
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("消息", text))
+        Toast.makeText(context,"已复制",Toast.LENGTH_SHORT).show()
+    }
     fun copyMessages(messages:List<MessageEntity>) {
         val text=messages.map {it.content}.filter {it.isNotBlank()}.joinToString("\n\n")
         if(text.isBlank())Toast.makeText(context,"这条消息没有可复制的文字。",Toast.LENGTH_SHORT).show()
-        else {
-            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("消息",text))
-            Toast.makeText(context,"已复制",Toast.LENGTH_SHORT).show()
-        }
+        else copyText(text)
     }
     fun quoteMessages(messages:List<MessageEntity>) {
         // Keep the source as separate send metadata so canceling or changing the quote never edits the reply draft.
@@ -380,9 +530,24 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
             MessageOperation.FORWARD->if(message.content.isBlank())Toast.makeText(context,"暂时只能转发文字消息。",Toast.LENGTH_SHORT).show() else onForwardMessage(message.content)
             MessageOperation.FAVORITE->role?.let {vm.setFavorite(it.scope(),message,!message.favorite)}
             MessageOperation.DELETE->deleteTargets=listOf(message)
+            MessageOperation.RECALL -> {
+                if (draft.isNotEmpty() || queuedText.isNotEmpty() || !plainText) {
+                    Toast.makeText(context,"请先处理输入框和待发送内容。",Toast.LENGTH_SHORT).show()
+                } else recalling = message
+            }
+            MessageOperation.SELECT_UP, MessageOperation.SELECT_DOWN -> {
+                val index = state.messages.indexOfFirst { it.id == message.id }
+                if (index < 0) return
+                val range = if (operation == MessageOperation.SELECT_UP) state.messages.take(index + 1)
+                    else state.messages.drop(index)
+                selectedMessageIds = range.filter { it.state == MessageState.COMPLETE }.mapTo(linkedSetOf()) { it.id }
+                selectionMode = selectedMessageIds.isNotEmpty()
+            }
             MessageOperation.SELECT->{selectionMode=true;selectedMessageIds=setOf(message.id)}
             MessageOperation.QUOTE->quoteMessages(listOf(message))
             MessageOperation.TRANSLATE->translationSource=message
+            MessageOperation.EXPORT->role?.let {vm.previewMessageExport(it.scope(),message)}
+            MessageOperation.EXTRACT->role?.let {vm.previewMemoryExtraction(it.scope(),message)}
             MessageOperation.SPEAK->{
                 if(state.speakingMessageId!=null)vm.stopSpeech()
                 else {
@@ -396,7 +561,7 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
     }
     if(sharedActivities&&role!=null&&chat!=null) {
         SharedActivitiesPage(role,chat,state,vm,12000-draft.length-if(draft.isBlank())0 else 2,
-            onImport={onReadingFilePick(role.scope())},onDraft={text->draft=if(draft.isBlank())text else draft+"\n\n"+text},onClose={sharedActivities=false;selectedSharedActivityType=null;selectedSharedActivityId=null},
+            onImport={onReadingFilePick(role.scope())},onDraft={text->replaceDraft(if(draft.isBlank())text else draft+"\n\n"+text)},onClose={sharedActivities=false;selectedSharedActivityType=null;selectedSharedActivityId=null},
             initialActivityType=selectedSharedActivityType,initialActivityId=selectedSharedActivityId,
             onInitialActivityConsumed={selectedSharedActivityType=null;selectedSharedActivityId=null})
         return
@@ -409,14 +574,17 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
             IconButton(enabled=selectedMessages.isNotEmpty(),onClick={copyMessages(selectedMessages)}){Icon(Icons.Default.ContentCopy,"复制所选消息")}
             IconButton(enabled=selectedMessages.isNotEmpty()&&selectedMessages.all {it.content.isNotBlank()},onClick={onForwardMessage(selectedMessages.joinToString("\n\n") {it.content});selectionMode=false;selectedMessageIds=emptySet()}){Icon(Icons.AutoMirrored.Filled.Send,"转发所选消息")}
             IconButton(enabled=selectedMessages.size==1&&selectedMessages.single().content.isNotBlank()&&selectedMessages.single().state==MessageState.COMPLETE,onClick={quoteMessages(selectedMessages);selectionMode=false;selectedMessageIds=emptySet()}){Icon(Icons.Default.FormatQuote,"引用所选消息")}
-            IconButton(enabled=selectedMessages.isNotEmpty()&&!state.working,onClick={deleteTargets=selectedMessages}){Icon(Icons.Default.DeleteOutline,"删除所选消息",tint=MaterialTheme.colorScheme.error)}
+            IconButton(enabled=selectedMessages.isNotEmpty()&&!state.working,onClick={
+                if(selectedMessages.size > 100) Toast.makeText(context,"每次最多删除 100 条，请减少所选消息。",Toast.LENGTH_SHORT).show()
+                else deleteTargets=selectedMessages
+            }){Icon(Icons.Default.DeleteOutline,"删除所选消息",tint=MaterialTheme.colorScheme.error)}
         } else Column(Modifier.fillMaxWidth()) {
-            // Center the conversation identity and keep secondary voice actions in the composer so the header stays as quiet as the reference chat.
+            // 为两侧导航按钮留出固定空间，长角色名也不能盖住返回和菜单。
             Box(Modifier.fillMaxWidth().heightIn(min=56.dp)) {
                 IconButton(onClick={vm.closeChat()},modifier=Modifier.align(Alignment.CenterStart)) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回会话列表")
                 }
-                Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally) {
+                Column(Modifier.align(Alignment.Center).padding(horizontal = 60.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(role?.name ?: "聊天",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                     if(typing)Text(if(state.thinking)"正在思考…"else"正在输入…",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -427,15 +595,26 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.45f))
         }
     }
-    Box(Modifier.weight(1f).fillMaxWidth()) {
+    if (mayChooseOpening) TextButton(
+        onClick = { pickingOpening = true }, enabled = !state.working && state.busyChat != chat?.id,
+        modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)
+    ) { Text("选择开场白") }
+    Box(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
+        detectTapGestures { hideInput() }
+    }) {
         ChatBackdrop(state.wallpaper,state.appearance?.dimming ?: 0.18f,palette)
         LazyColumn(state=scroll,contentPadding=PaddingValues(horizontal=10.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxSize()) {
-            if(timeline.isEmpty()&&!typing)item("empty") { Box(Modifier.fillMaxWidth().padding(top=80.dp),contentAlignment=Alignment.Center) {
-                Surface(shape=RoundedCornerShape(18.dp),color=palette.incoming.copy(alpha=0.96f)) { Text("想说什么，就从这里开始。",Modifier.padding(20.dp),color=palette.ink) }
+            if(timeline.isEmpty()&&!typing)item("empty") { Column(Modifier.fillMaxWidth().padding(top=80.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                // 渐进暖化：空会话由「一句口号」变成角色出场的邀请，头像让第一句话有说话的人。
+                if(role!=null)PortraitAvatar(role.name,role.scope(),vm,44.dp)
+                Surface(shape=RoundedCornerShape(18.dp),color=palette.incoming.copy(alpha=0.96f),modifier=Modifier.padding(top=12.dp)) {
+                    Text(if(role!=null)"${role.name}在等你说第一句话。"else"想说什么，就从这里开始。",Modifier.padding(20.dp),color=palette.ink)
+                }
             } }
             items(timeline,key={it.key}) { bubble->
                 if(bubble.timeSeparator!=null)TimeSeparator(bubble.timeSeparator,palette.ink)
                 else if(bubble.generated!=null)GeneratedImageBubble(bubble.generated,role,state.generatingImageId==bubble.generated.id,vm)
+                else if (bubble.toolRecords.isNotEmpty()) ReplyToolHistory(bubble.toolRecords)
                 else if(bubble.text.isEmpty()&&bubble.attachment==null&&bubble.material==null&&bubble.sticker==null&&bubble.voice==null) {
                     val message=bubble.message!!
                     Row(Modifier.padding(start=48.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -444,15 +623,22 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
                                 if(message.requestId in state.proactiveRequestIds)Text("主动消息",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
                                 Text(if(message.state==MessageState.CANCELLED)"已停止，收到的内容已保留"else errorText(message.errorCode),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
                                 Row {if(message.requestId !in state.proactiveRequestIds)TextButton(enabled=state.busyChat==null&&role!=null,onClick={role?.let { vm.retry(it.scope(),message) }}){Text("重新回复")}
-                                    if(message.state==MessageState.FAILED)TextButton(onClick={onErrorHelp(message.errorCode)}){Text(if(SupportDiagnostics.route(message.errorCode)==RecoveryRoute.CONNECTIONS)"检查设置"else"处理方法")}}
+                                    if(message.state==MessageState.FAILED)TextButton(onClick={onMessageRecovery(message.errorCode)}){Text(if(SupportDiagnostics.route(message.errorCode)==RecoveryRoute.CONNECTIONS)"检查设置"else"查看诊断")}}
                             }
                         }
                     }
                 } else MessageBubble(
                     bubble,role,palette,vm,
-                    bubble.message?.id==highlighted,bubble.message?.id in selectedMessageIds,selectionMode,messageMenuKey==bubble.key,state.speakingMessageId!=null,
+                    // 开场白没有消息 ID，未从搜索定位消息时两个空值相等会让它一直带高亮边框。
+                    highlighted != null && bubble.message?.id == highlighted,
+                    bubble.message?.id in selectedMessageIds,selectionMode,messageMenuKey==bubble.key,state.speakingMessageId!=null,
                     onDismissMenu={messageMenuKey=null},
-                    onTap={bubble.message?.let {message->if(selectionMode)selectedMessageIds=if(message.id in selectedMessageIds)selectedMessageIds-message.id else selectedMessageIds+message.id}},
+                    onTap={
+                        if (!selectionMode) hideInput()
+                        else bubble.message?.let { message ->
+                            selectedMessageIds = if (message.id in selectedMessageIds) selectedMessageIds - message.id else selectedMessageIds + message.id
+                        }
+                    },
                     onLongPress={bubble.message?.let {message->if(selectionMode)selectedMessageIds=if(message.id in selectedMessageIds)selectedMessageIds-message.id else selectedMessageIds+message.id else messageMenuKey=bubble.key}},
                     onOperation={operation->bubble.message?.let {onMessageOperation(it,operation)}},
                     onReaction={emoji->bubble.message?.let {message->role?.let {vm.toggleReaction(it.scope(),message.chatId,message.id,Reactions.USER,emoji)}}}
@@ -474,8 +660,32 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
         }
     }
     if(state.busyChat!=null&&state.busyChat!=state.chatId)TextButton(onClick={vm.selectChat(state.busyScope!!,state.busyChat)}){Text("另一段对话正在回复，点击查看")}
-    Surface(color=MaterialTheme.colorScheme.surface,shadowElevation=2.dp) {
+    // 玻璃外观下输入栏是一条悬浮胶囊：四周留出空隙、圆角收满，并描一道高光细线。
+    val glass=LocalCompanionGlass.current
+    Surface(
+        modifier=if(glass) Modifier.padding(horizontal=12.dp).padding(bottom=10.dp) else Modifier,
+        color=MaterialTheme.colorScheme.surface,
+        tonalElevation=if(glass) 0.dp else 3.dp,
+        shadowElevation=if(glass) 8.dp else 2.dp,
+        border=if(glass) BorderStroke(1.dp,glassHairline(companionIsDark())) else null,
+        shape=if(glass) RoundedCornerShape(30.dp) else RoundedCornerShape(topStart=22.dp,topEnd=22.dp)
+    ) {
         Column {
+            if (followUp != null) Surface(
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp)) {
+                    Text(if (followUp.waiting) "待发送 · 本轮回复结束后" else "未发送",
+                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    Text(followUp.text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { copyText(followUp.text) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("复制文字") }
+                        TextButton(onClick = { vm.withdrawFollowUp(followUp) }, enabled = !state.working,
+                            modifier = Modifier.heightIn(min = 48.dp)) { Text("撤回") }
+                    }
+                }
+            }
             state.pendingImage?.let {image->
                 Row(Modifier.fillMaxWidth().padding(start=60.dp,end=12.dp,top=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     Image(image.bitmap.asImageBitmap(),"待发送图片",Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)),contentScale=ContentScale.Crop)
@@ -518,41 +728,193 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
                 }
             } }
             SingleAudioStatus(state,vm)
-            // Group voice, text, emoji, and attachment entry in one bottom bar; duplicate controls made the current composer feel crowded.
-            HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.45f))
-            Row(Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(enabled=role!=null&&chat!=null&&state.voiceConversation==null,onClick={
-                    if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)voiceConversationStart=true
-                    else conversationMicrophonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                }){Icon(Icons.Default.Call,"开始连续语音会话")}
-                OutlinedTextField(draft,{if(it.length<=12000)draft=it},Modifier.weight(1f),enabled=chat!=null,
-                    placeholder={Text("发送消息或资料…")},shape=RoundedCornerShape(12.dp),maxLines=5,
-                    trailingIcon={IconButton(enabled=chat!=null&&!state.transcribingVoice&&state.speakingMessageId==null,onClick={
-                    if(state.voiceRecording) {if(state.voiceRecordingReady)vm.stopVoiceRecording()else vm.cancelVoiceCapture()}
-                    else if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)voiceCaptureStart=true
-                    else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                }){Icon(if(state.voiceRecording)Icons.Default.Stop else Icons.Default.Mic,if(state.voiceRecording){if(state.voiceRecordingReady)"停止录音并预览" else "取消连接麦克风"} else "录音转文字",tint=if(state.voiceRecording)MaterialTheme.colorScheme.error else LocalContentColor.current)}},
-                    colors=OutlinedTextFieldDefaults.colors(unfocusedBorderColor=Color.Transparent,focusedBorderColor=MaterialTheme.colorScheme.primary.copy(alpha=0.4f),unfocusedContainerColor=MaterialTheme.colorScheme.surfaceVariant,focusedContainerColor=MaterialTheme.colorScheme.surfaceVariant))
-                IconButton(onClick={stickerLibrary=true},enabled=role!=null&&chat!=null){Icon(Icons.Default.EmojiEmotions,"表情与本机素材")}
-                Box {
-                    IconButton(onClick={addMenu=true},enabled=role!=null&&chat!=null&&state.busyChat==null&&state.generatingImageId==null&&!state.working){Icon(Icons.Default.AddCircleOutline,"添加资料")}
-                    DropdownMenu(expanded=addMenu,onDismissRequest={addMenu=false}) {
-                        DropdownMenuItem(text={Text(if(config?.visionEnabled==true)"图片" else "图片（当前连接未开启）")},leadingIcon={Icon(Icons.Default.AddPhotoAlternate,null)},enabled=config?.visionEnabled==true,onClick={addMenu=false;if(role!=null&&chat!=null)onMessageImagePick(role.scope(),chat.id)})
-                        DropdownMenuItem(text={Text("TXT / Markdown 文件")},leadingIcon={Icon(Icons.Default.Description,null)},onClick={addMenu=false;if(role!=null&&chat!=null)onMessageFilePick(role.scope(),chat.id)})
-                        DropdownMenuItem(text={Text("HTTPS 链接")},leadingIcon={Icon(Icons.Default.Link,null)},onClick={addMenu=false;linkDialog=true})
-                        DropdownMenuItem(text={Text("TXT / Markdown 伴读")},leadingIcon={Icon(Icons.AutoMirrored.Filled.MenuBook,null)},onClick={addMenu=false;readingReference=null;readingLibrary=true})
-                        DropdownMenuItem(text={Text("共同活动 · 约会、游戏、影音")},leadingIcon={Icon(Icons.AutoMirrored.Filled.MenuBook,null)},onClick={addMenu=false;vm.stopAudioForBackground();sharedActivities=true})
-                        DropdownMenuItem(text={Text("生成图片")},leadingIcon={Icon(Icons.Default.AutoAwesome,null)},onClick={addMenu=false;imageGeneration=true})
+            if (queuedText.isNotEmpty()) {
+                Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (paused) "合并发送已暂停" else "$secondsLeft 秒后合并发送", style = MaterialTheme.typography.labelMedium)
+                            Text(queuedText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        TextButton({ releaseText(false) }) { Text("撤回编辑") }
+                        TextButton({ releaseText(true) }, enabled = !paused) { Text("立即发送") }
                     }
                 }
-                if(state.busyChat!=null)FilledIconButton(onClick={vm.cancel()},modifier=Modifier.size(48.dp)){Icon(Icons.Default.Stop,"停止回复")}
-                else FilledIconButton(enabled=chat!=null&&state.generatingImageId==null&&(draft.isNotBlank()||state.pendingImage!=null||state.pendingMaterial!=null||state.pendingSticker!=null)&&!state.working,onClick={val sent=draft;val sentQuote=pendingQuote;following=true;vm.send(sent,sentQuote){if(draft==sent)draft="";if(pendingQuote==sentQuote)pendingQuote=null}},modifier=Modifier.size(48.dp)){Icon(Icons.AutoMirrored.Filled.Send,"发送")}
+            }
+            if (queuedText.isEmpty() && voiceDevices == null && queueAnchor != null && followUp == null && draft.isNotBlank() && pendingQuote == null &&
+                state.pendingImage == null && state.pendingMaterial == null && state.pendingSticker == null) {
+                TextButton(onClick = {
+                    val queuedText = draft
+                    vm.queueFollowUp(queuedText, queueAnchor) { if (draftValue.text == queuedText) replaceDraft("") }
+                }, enabled = !state.working, modifier = Modifier.align(Alignment.End).padding(end = 8.dp).heightIn(min = 48.dp)) {
+                    Text("本轮回复后发送")
+                }
+            }
+            val devices = voiceDevices
+            val canCompose = role != null && chat != null && !state.voiceRecording
+            val hasDraft = draft.isNotBlank() || state.pendingImage != null || state.pendingMaterial != null || state.pendingSticker != null
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(enabled = canCompose, onClick = {
+                    hideInput()
+                    if (devices != null) {
+                        voiceDevices = null
+                        requestTyping = true
+                    } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        voiceCaptureStart = true
+                    } else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                }) {
+                    Icon(if (devices != null) Icons.Default.Keyboard else Icons.Default.Mic,
+                        if (devices != null) "切换到文字输入" else "切换到语音输入", Modifier.size(27.dp))
+                }
+                if (devices != null && role != null && chat != null) {
+                    ChatVoiceInput(role.scope(), chat.id, devices, state, vm, Modifier.weight(1f))
+                } else {
+                    OutlinedTextField(
+                        draftValue, { if (it.text.length <= 12000) draftValue = it },
+                        Modifier.weight(1f).focusRequester(inputFocus).onFocusChanged { if (it.isFocused) composerPanel = null },
+                        enabled = chat != null, placeholder = { Text("发消息", maxLines = 1) },
+                        shape = RoundedCornerShape(if(glass) 24.dp else 16.dp), maxLines = 5,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    )
+                }
+                IconToggleButton(checked = composerPanel == ChatComposerPanel.EMOJI, enabled = canCompose,
+                    onCheckedChange = { toggleComposerPanel(ChatComposerPanel.EMOJI) }) {
+                    Icon(Icons.Default.EmojiEmotions, "表情与表情包", Modifier.size(27.dp))
+                }
+                IconToggleButton(checked = composerPanel == ChatComposerPanel.MORE, enabled = canCompose,
+                    onCheckedChange = { toggleComposerPanel(ChatComposerPanel.MORE) }) {
+                    Icon(Icons.Default.AddCircleOutline, "更多聊天功能", Modifier.size(28.dp))
+                }
+                if (state.busyChat != null) {
+                    FilledIconButton(onClick = { vm.cancel() }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Stop, "停止回复")
+                    }
+                } else if (hasDraft && devices == null && !state.voiceRecording) {
+                    FilledIconButton(
+                        enabled = chat != null && state.generatingImageId == null && !state.working,
+                        modifier = Modifier.size(48.dp),
+                        onClick = {
+                            val sent = draft
+                            val sentQuote = pendingQuote
+                            composerPanel = null
+                            following = true
+                            if (queuedText.isNotEmpty() && !plainText) {
+                                releaseText(true)
+                            } else if (mergeSeconds > 0 && plainText) {
+                                val combined = if (queuedText.isEmpty()) sent.trim() else "$queuedText\n${sent.trim()}"
+                                if (combined.length > 12000) {
+                                    Toast.makeText(context, "合并后超过 12000 字，请分开发送。", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    queuedText = combined
+                                    secondsLeft = mergeSeconds
+                                    replaceDraft("")
+                                }
+                            } else vm.send(sent, sentQuote) {
+                                if (draftValue.text == sent) replaceDraft("")
+                                if (pendingQuote == sentQuote) pendingQuote = null
+                            }
+                        }
+                    ) { Icon(Icons.AutoMirrored.Filled.Send, "发送") }
+                }
+            }
+            if (role != null && chat != null) {
+                when (composerPanel) {
+                    ChatComposerPanel.EMOJI -> {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ChatEmojiPanel(
+                            assets = state.stickerAssets,
+                            working = state.working,
+                            onEmoji = { emoji -> draftValue = draftValue.insertChatEmoji(emoji) },
+                            canErase = draftValue.selection.max > 0,
+                            onErase = { draftValue = draftValue.eraseChatCharacter() },
+                            onSticker = { asset -> composerPanel = null; vm.chooseSticker(role.scope(), asset.id) },
+                            onStarCat = { cat -> composerPanel = null; vm.chooseStarCat(role.scope(), chat.id, cat) },
+                            onImport = { composerPanel = null; onStickerPick(role.scope()) },
+                            onManage = { composerPanel = null; stickerLibrary = true }
+                        )
+                    }
+                    ChatComposerPanel.MORE -> {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        val canAdd = state.busyChat == null && state.generatingImageId == null && !state.working
+                        val imagesEnabled = config?.visionEnabled == true
+                        val freeAttachment = queuedText.isEmpty() && state.pendingImage == null &&
+                            state.pendingMaterial == null && state.pendingSticker == null
+                        ChatMorePanel(listOf(
+                            ChatComposerAction("图片", Icons.Default.AddPhotoAlternate, canAdd && imagesEnabled) {
+                                composerPanel = null; onMessageImagePick(role.scope(), chat.id)
+                            },
+                            ChatComposerAction("语音通话", Icons.Default.Call, canAdd && state.voiceConversation == null && state.speakingMessageId == null) {
+                                composerPanel = null
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    voiceConversationStart = true
+                                } else conversationMicrophonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                            },
+                            ChatComposerAction("文件", Icons.Default.Description, canAdd) {
+                                composerPanel = null; onMessageFilePick(role.scope(), chat.id)
+                            },
+                            ChatComposerAction("链接", Icons.Default.Link, canAdd) { composerPanel = null; linkDialog = true },
+                            ChatComposerAction("伴读", Icons.AutoMirrored.Filled.MenuBook, canAdd) {
+                                composerPanel = null; readingReference = null; readingLibrary = true
+                            },
+                            ChatComposerAction("共同活动", Icons.Default.Forum, canAdd) {
+                                composerPanel = null; vm.stopAudioForBackground(); sharedActivities = true
+                            },
+                            ChatComposerAction("生成图片", Icons.Default.AutoAwesome, canAdd) {
+                                composerPanel = null; imageGeneration = true
+                            },
+                            ChatComposerAction("看图与视频", Icons.Default.Movie,
+                                canAdd && config != null && freeAttachment && draft.isEmpty() && pendingQuote == null &&
+                                    followUp == null && state.recordedVoice == null && state.materialPreview == null &&
+                                    state.voiceConversation == null && !state.transcribingVoice && !state.voiceRecording) {
+                                composerPanel = null
+                                vm.chatVision.open(role.scope(), chat.id)
+                            },
+                            heartTextAction(canAdd && imagesEnabled && freeAttachment) {
+                                composerPanel = null
+                                heartDialog = true
+                            },
+                            ChatComposerAction("网络图片", Icons.Default.Image, canAdd && imagesEnabled && freeAttachment) {
+                                composerPanel = null
+                                imageLinkDialog = true
+                            }
+                        ), imagesEnabled = imagesEnabled)
+                    }
+                    null -> Unit
+                }
             }
         }
         }
     if(options && role!=null)AlertDialog(onDismissRequest={options=false},title={Text("与${role.name}的聊天")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        OutlinedButton(
+            onClick = { hideInput(); options = false; contactOpen = true },
+            enabled = !state.working && chat?.roleId == role.id,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("主动消息 · 让${role.name}主动联系我") }
         ReplyStyleSelector(role.replyStyle,!state.working&&!role.isRaw()){vm.setReplyStyle(role.scope(),it)}
+        OutlinedButton(onClick = { hideInput(); options = false; contextOpen = true },
+            enabled = chat?.roleId == role.id, modifier = Modifier.fillMaxWidth()) { Text("上下文管理") }
+        OutlinedButton(onClick = { options = false; selectingDelay = true }, enabled = chat != null && queuedText.isEmpty(),
+            modifier = Modifier.fillMaxWidth()) {
+            Text(if (mergeSeconds == 0) "合并发送 · 已关闭" else "合并发送 · $mergeSeconds 秒")
+        }
         if(role.isRaw())Text("原味模型不会加入回复风格、人设、关系、记忆、世界书或工具；会话历史仍会发送。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(
+            onClick = { hideInput(); options = false; statisticsOpen = true },
+            enabled = chat?.roleId == role.id,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.GraphicEq, null)
+            Spacer(Modifier.width(8.dp))
+            Text("聊天统计")
+        }
         OutlinedButton(onClick={options=false;appearance=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Wallpaper,null);Spacer(Modifier.width(8.dp));Text("背景与气泡颜色")}
         OutlinedButton(onClick={options=false;portraits=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.AccountCircle,null);Spacer(Modifier.width(8.dp));Text("角色与我的头像")}
         OutlinedButton(onClick={options=false;persona=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Person,null);Spacer(Modifier.width(8.dp));Text("用户面具")}
@@ -565,9 +927,60 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
         state.messages.lastOrNull { it.kind=="assistant"&&it.elapsedMs>=0 }?.let { message->TextButton(onClick={options=false;details=message}){Text("最近回复信息")} }
         Text("回复风格从下一次请求生效。背景只保存在本机，不会发给 AI。",style=MaterialTheme.typography.bodySmall)
     }},confirmButton={TextButton(onClick={options=false}){Text("完成")}})
+    if (selectingDelay && chat != null) {
+        AlertDialog(onDismissRequest = { selectingDelay = false }, title = { Text("合并发送") }, text = {
+            Column {
+                Text("连续点发送的文字会按换行合为一条。输入框有内容时暂停，下一次点发送后重新计时。引用和附件直接发送。离开私聊会取消未发文字。")
+                listOf(0, 2, 5, 10, 15, 30).forEach { seconds ->
+                    Row(Modifier.fillMaxWidth().selectable(seconds == mergeSeconds) {
+                        mergeSeconds = seconds
+                        sendPreferences.edit().putInt(delayKey, seconds).apply()
+                        selectingDelay = false
+                    }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(seconds == mergeSeconds, onClick = null)
+                        Text(if (seconds == 0) "关闭，立即发送" else "$seconds 秒", Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        }, confirmButton = { TextButton({ selectingDelay = false }) { Text("取消") } })
+    }
     if(appearance&&role!=null)ChatAppearanceDialog(state,vm,role,onPick={onWallpaperPick(role.scope());appearance=false}){appearance=false}
+    if (heartDialog && role != null && chat != null && config != null) {
+        HeartTextDialog(onDismiss = { heartDialog = false }) { picture ->
+            heartDialog = false
+            vm.stageComposerImage(role.scope(), chat.id, config, picture::prepare)
+        }
+    }
+    if (imageLinkDialog && role != null && chat != null && config != null) {
+        ImageLinkDialog(onDismiss = { imageLinkDialog = false }) { url ->
+            imageLinkDialog = false
+            vm.stageComposerImage(role.scope(), chat.id, config) { PublicImageSource.prepare(url) }
+        }
+    }
     if(portraits&&role!=null)PortraitDialog(state,vm,role,onPick={kind->onPortraitPick(role.scope(),kind);portraits=false}){portraits=false}
     if(library&&role!=null)MessageLibrary(role,vm){library=false}
+    if (contextOpen && role != null && chat != null && chat.roleId == role.id) {
+        ChatContextDialog(role, chat.id, vm.chatCoordinator) { contextOpen = false }
+    }
+    if (contactOpen && role != null && chat?.roleId == role.id) {
+        ProactiveDialog(role, state, vm) { contactOpen = false }
+    }
+    if (statisticsOpen && role != null && chat != null && chat.roleId == role.id) {
+        key(role.scope(), chat.id) {
+            ChatStatisticsPage(role, chat.id, vm, onBack = { statisticsOpen = false })
+        }
+    }
+    recalling?.let { message ->
+        AlertDialog(onDismissRequest = { recalling = null }, title = { Text("撤回到输入框？") },
+            text = { Text("这会从本机删除这条文字并放回输入框。角色回复和已保存的记忆会保留。已送达模型服务的内容无法撤回。") },
+            confirmButton = {
+                TextButton(enabled = role != null && !state.working && state.busyChat == null && draft.isEmpty() && plainText,
+                    onClick = {
+                        vm.recallText(requireNotNull(role).scope(), message) { replaceDraft(it) }
+                        recalling = null
+                    }) { Text("撤回编辑") }
+            }, dismissButton = { TextButton({ recalling = null }) { Text("取消") } })
+    }
     deleteTargets?.let {targets->AlertDialog(
         onDismissRequest={deleteTargets=null},title={Text(if(targets.size==1)"删除这条消息？" else "删除所选 ${targets.size} 条消息？")},
         text={Text("删除后会从本机聊天记录中移除。已由这些消息提炼的记忆会保留，但解除与原消息的来源关联。")},
@@ -600,23 +1013,65 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
     if(translationRequest!=null&&state.working)AlertDialog(onDismissRequest={},title={Text("正在翻译")},text={Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {CircularProgressIndicator(Modifier.size(24.dp));Text("正在请求当前聊天模型…")}},confirmButton={})
     speechMessages?.let {messages->if(role!=null&&chat!=null)SpeechPlaybackDialog(role,messages,chat.id,state,vm){speechMessages=null}}
     if(persona&&role!=null)PersonaEditorDialog(role,state,vm){persona=false}
+    if (pickingOpening && mayChooseOpening) ChatOpeningDialog(
+        state.chatOpenings, chat.openingMessage, state.working, onDismiss = { pickingOpening = false }, onChoose = { opening ->
+            vm.chooseChatOpening(role.scope(), chat.id, chat.openingMessage, opening) { pickingOpening = false }
+        }
+    )
     if(worldbook&&role!=null)WorldbookDialog(role,state,vm){worldbook=false}
     if(regex&&role!=null)RegexDialog(role,state,vm){regex=false}
     if(preset&&role!=null)PresetDialog(role,state,vm){preset=false}
     if(relationships&&role!=null)RelationshipDialog(role,state,vm){relationships=false}
     if(memories&&role!=null)MemoryDialog(role,state,vm){memories=false}
     if(linkDialog&&role!=null&&chat!=null)LinkMaterialDialog(onDismiss={linkDialog=false}) {url->linkDialog=false;vm.readMessageLink(role.scope(),chat.id,url)}
-    if(stickerLibrary&&role!=null)StickerLibraryDialog(role,state,vm,onImport={stickerLibrary=false;onStickerPick(role.scope())},onEmoji={emoji->if(draft.length+emoji.length<=12000)draft+=emoji},onDismiss={stickerLibrary=false})
-    if(imageGeneration&&role!=null&&chat!=null)ImageGenerationDialog(role,chat,state,vm,onSettings={onSettings()},onDismiss={imageGeneration=false})
-    if(state.recordedVoice!=null)VoiceTranscriptionDialog(state,vm,onSettings)
-    if(voiceCaptureStart&&role!=null&&chat!=null)VoiceCaptureStartDialog(role,chat,vm){voiceCaptureStart=false}
-    if(voiceConversationStart&&role!=null&&chat!=null)VoiceConversationStartDialog(role,chat,state,vm,onDismiss={voiceConversationStart=false}){transcription,synthesis,input,output->
-        voiceConversationStart=false;vm.startVoiceConversation(role.scope(),chat.id,transcription,synthesis,input,output)
+    if(stickerLibrary&&role!=null)StickerLibraryDialog(role,state,vm,onImport={stickerLibrary=false;onStickerPick(role.scope())},onDismiss={stickerLibrary=false})
+    if(imageGeneration&&role!=null&&chat!=null)ImageGenerationDialog(role,chat,state,vm,onSettings={onService(ServiceScreen.IMAGES)},onDismiss={imageGeneration=false})
+    val insertLocalSpeech: (String) -> Boolean = { text ->
+        appendDeviceDraft(draftValue.text, text) { updated ->
+            replaceDraft(updated)
+            voiceCaptureStart = false
+            voiceDevices = null
+            requestTyping = true
+        }
+    }
+    if(state.recordedVoice!=null)VoiceTranscriptionDialog(state,vm,{onService(ServiceScreen.SPEECH)},insertLocalSpeech)
+    if (voiceCaptureStart && role != null && chat != null) VoiceCaptureStartDialog(
+        role, chat, vm, onDismiss = { voiceCaptureStart = false },
+        onSelect = { devices -> voiceDevices = devices; voiceCaptureStart = false },
+        onLocalDraft = insertLocalSpeech
+    )
+    if(voiceConversationStart&&role!=null&&chat!=null)VoiceConversationStartDialog(role,chat,state,vm,onDismiss={voiceConversationStart=false}){transcription,synthesis,input,output,autoPause->
+        voiceConversationStart=false;vm.startVoiceConversation(role.scope(),chat.id,transcription,synthesis,input,output,autoPause)
     }
     state.voiceConversation?.takeIf {it.scope==role?.scope()&&it.chatId==chat?.id}?.let {VoiceConversationDialog(it,vm)}
     if(readingLibrary&&role!=null&&chat!=null)ReadingLibraryDialog(role,chat,state,vm,readingReference,onImport={onReadingFilePick(role.scope())},onDismiss={readingLibrary=false;readingReference=null})
     details?.let { message->AlertDialog(onDismissRequest={details=null},title={Text("消息信息")},text={Text("发送时间：${SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.CHINA).format(Date(message.createdAt))}"+
         if(message.kind=="assistant"&&message.elapsedMs>=0)"\n回复用时：${message.elapsedMs/1000.0} 秒"else"")},confirmButton={TextButton(onClick={details=null}){Text("关闭")}}) }
+}
+
+@Composable private fun ChatOpeningDialog(
+    choices: List<String>, current: String, working: Boolean, onDismiss: () -> Unit, onChoose: (String) -> Unit
+) {
+    var selected by remember(choices, current) { mutableStateOf(current) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("选择开场白") }, text = {
+        LazyColumn(Modifier.heightIn(max = 360.dp).selectableGroup()) {
+            items(choices) { opening ->
+                val checked = selected == opening
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .selectable(checked, enabled = !working, role = Role.RadioButton, onClick = { selected = opening })
+                    .padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RadioButton(selected = checked, onClick = null, enabled = !working)
+                    Column(Modifier.weight(1f)) {
+                        if (opening == current) Text("当前开场白", style = MaterialTheme.typography.labelMedium)
+                        Text(if (opening.isBlank()) "直接开始聊天" else opening,
+                            maxLines = if (checked) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }, confirmButton = {
+        TextButton(onClick = { onChoose(selected) }, enabled = selected != current && !working) { Text("使用此开场白") }
+    }, dismissButton = { TextButton(onClick = onDismiss, enabled = !working) { Text("取消") } })
 }
 
 @Composable private fun GeneratedImageBubble(image:GeneratedImage,role:RoleEntity?,active:Boolean,vm:CompanionViewModel) {
@@ -666,7 +1121,7 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
         if(!user) { if(role!=null)PortraitAvatar(role.name,role.scope(),vm,36.dp);Spacer(Modifier.width(10.dp)) } else Spacer(Modifier.width(46.dp))
         Column(Modifier.weight(1f,fill=false).widthIn(max=420.dp),horizontalAlignment=if(user)Alignment.End else Alignment.Start) {
             Box {
-                // Keep a normal tap inert; the requested message actions belong to the anchored long-press menu.
+                // 轻点收起输入面板，消息操作留给长按菜单。
                 Surface(modifier=if(bubble.message!=null)Modifier.heightIn(min=48.dp).combinedClickable(
                     enabled=true,onClickLabel=if(selectionMode)"选择消息" else null,onLongClickLabel="消息操作",onClick=onTap,onLongClick=onLongPress
                 )else Modifier,
@@ -690,8 +1145,16 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
                         Triple(MessageOperation.SELECT,"多选",Icons.Default.CheckCircleOutline),
                         Triple(MessageOperation.QUOTE,"引用",Icons.Default.FormatQuote),
                         Triple(MessageOperation.TRANSLATE,"翻译",Icons.Default.Translate),
-                        Triple(MessageOperation.SPEAK,if(speechPlaying)"停止朗读" else "连续朗读",if(speechPlaying)Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp)
-                    )
+                        Triple(MessageOperation.SPEAK,if(speechPlaying)"停止朗读" else "连续朗读",if(speechPlaying)Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp),
+                        Triple(MessageOperation.EXPORT,"保存回复",Icons.Default.SaveAlt),
+                        Triple(MessageOperation.EXTRACT,"提炼记忆",Icons.Default.Bookmarks),
+                        Triple(MessageOperation.SELECT_UP,"向上选",Icons.Default.CheckCircleOutline),
+                        Triple(MessageOperation.SELECT_DOWN,"向下选",Icons.Default.CheckCircleOutline),
+                        Triple(MessageOperation.RECALL,"撤回",Icons.AutoMirrored.Filled.ArrowBack)
+                    ).filter { option -> option.first != MessageOperation.RECALL ||
+                        (message.kind == "user" && message.content.isNotBlank() && message.content.length <= 12000 &&
+                            message.state == MessageState.COMPLETE && bubble.attachment == null && bubble.material == null &&
+                            bubble.sticker == null && bubble.voice == null) }
                     DropdownMenu(expanded=menuExpanded,onDismissRequest=onDismissMenu,modifier=Modifier.width(320.dp),shape=RoundedCornerShape(12.dp),containerColor=Color(0xFF3F3F3F),tonalElevation=0.dp,shadowElevation=10.dp) {
                         Column(Modifier.padding(horizontal=8.dp,vertical=6.dp)) {
                             Row(Modifier.fillMaxWidth().padding(horizontal=2.dp,vertical=2.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
@@ -701,7 +1164,8 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
                                 }
                             }
                             HorizontalDivider(color=Color.White.copy(alpha=0.14f))
-                            operations.chunked(4).forEachIndexed {index,row->
+                            val operationRows=operations.chunked(4)
+                            operationRows.forEachIndexed {index,row->
                                 Row(Modifier.fillMaxWidth()) {
                                 row.forEach {(operation,label,icon)->
                                     val textAvailable=message.content.isNotBlank()
@@ -710,6 +1174,7 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
                                         MessageOperation.FAVORITE->message.state !in activeStates
                                         MessageOperation.DELETE->message.state !in activeStates
                                         MessageOperation.SPEAK->speechPlaying||(textAvailable&&message.state==MessageState.COMPLETE)
+                                        MessageOperation.EXPORT,MessageOperation.EXTRACT->message.kind=="assistant"&&textAvailable&&message.state==MessageState.COMPLETE
                                         else->true
                                     }
                                     Column(Modifier.weight(1f).height(66.dp).clickable(enabled=enabled,onClickLabel=label,onClick={onOperation(operation)}).padding(horizontal=2.dp,vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)) {
@@ -718,7 +1183,7 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
                                     }
                                 }
                                 }
-                                if(index==0)HorizontalDivider(color=Color.White.copy(alpha=0.14f))
+                                if(index<operationRows.lastIndex)HorizontalDivider(color=Color.White.copy(alpha=0.14f))
                             }
                         }
                     }
@@ -785,6 +1250,23 @@ private enum class MessageOperation { COPY,FORWARD,FAVORITE,DELETE,SELECT,QUOTE,
             }
         }
     }
+}
+
+@Composable private fun ImageLinkDialog(onDismiss: () -> Unit, load: (String) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val url = remember(text) { PublicImageSource.parse(text.trim()) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("网络图片") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(text, { if (it.length <= TextMaterials.MAX_URL) text = it },
+                Modifier.fillMaxWidth(), label = { Text("HTTPS 图片直链") }, singleLine = true,
+                isError = text.isNotBlank() && url == null)
+            if (url != null) Text("将访问 ${url.host}", style = MaterialTheme.typography.titleSmall)
+            Text("确认后会向该网站请求图片，网站能看到你的 IP 和链接参数。仅接受公开域名、标准端口和 20 MB 以内的 JPEG、PNG、WebP 直链，不跟随跳转。图片会放入输入框，点发送才会交给当前模型。",
+                style = MaterialTheme.typography.bodySmall)
+        }
+    }, confirmButton = {
+        TextButton(onClick = { load(text.trim()) }, enabled = url != null) { Text("读取并预览") }
+    }, dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 
 @Composable private fun LinkMaterialDialog(onDismiss:()->Unit,onRead:(String)->Unit) {

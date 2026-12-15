@@ -28,7 +28,8 @@ data class FrozenMemoryExtraction(
     val role:RoleEntity,
     val config:ModelConfigData,
     val source:MemoryExtractionSource,
-    val createdAt:Long=System.currentTimeMillis()
+    val createdAt:Long=System.currentTimeMillis(),
+    val contextMode:ChatContextMode=ChatContextMode.MIXED
 )
 
 data class MemoryExtractionResult(val candidates:List<MemoryCandidate>)
@@ -49,6 +50,7 @@ object MemoryExtractions {
     }
 
     fun request(frozen:FrozenMemoryExtraction):RequestSnapshot {
+        if (frozen.contextMode == ChatContextMode.DYNAMIC) throw ChatFailure("CONTEXT_DYNAMIC_MEMORY")
         validateSource(frozen.source)
         require(frozen.role.scope()==frozen.source.scope&&frozen.config.version>0)
         val sourceText="用户消息：\n${frozen.source.userText}\n\nAI 回复：\n${frozen.source.assistantText}"
@@ -56,16 +58,17 @@ object MemoryExtractions {
             listOf(PromptTurn("system",SYSTEM),PromptTurn("user",sourceText)),frozen.source.scope)
     }
 
-    fun decode(text:String):List<MemoryCandidate> {
+    fun decode(text:String, allowEmpty:Boolean=false):List<MemoryCandidate> {
         require(text.toByteArray(Charsets.UTF_8).size<=OUTPUT_LIMIT)
         StrictJson(text).validate()
         val root=JSONObject(text)
-        require(root.keys().asSequence().toSet()==rootKeys&&root.getInt("schemaVersion")==1)
+        require(root.keys().asSequence().toSet()==rootKeys && root.get("schemaVersion") == 1)
         val rows=root.getJSONArray("candidates")
-        require(rows.length() in 1..MAX_CANDIDATES)
+        require(rows.length() in (if(allowEmpty) 0 else 1)..MAX_CANDIDATES)
         val candidates=List(rows.length()){index->
             val row=rows.getJSONObject(index)
             require(row.keys().asSequence().toSet()==candidateKeys)
+            require(candidateKeys.all { row.get(it) is String })
             MemoryCandidate(row.getString("kind"),row.getString("title"),row.getString("content")).also(MemoryCandidate::validate)
         }
         require(candidates.map {it.kind to (it.title to it.content)}.distinct().size==candidates.size)
@@ -74,18 +77,29 @@ object MemoryExtractions {
 }
 
 class MemoryCandidateService(private val service:AIService) {
-    suspend fun extract(frozen:FrozenMemoryExtraction,key:String):MemoryExtractionResult {
+    suspend fun extract(frozen:FrozenMemoryExtraction,key:String):MemoryExtractionResult =
+        collectCandidates(MemoryExtractions.request(frozen), key, allowEmpty = false) {}
+
+    internal suspend fun collectCandidates(request:RequestSnapshot,key:String,allowEmpty:Boolean,checkAccess:()->Unit):MemoryExtractionResult {
         val output=StringBuilder();var ended=false
-        service.sendEvents(MemoryExtractions.request(frozen),key).collect {event->
+        checkAccess()
+        service.sendEvents(request,key).collect {event->
             currentCoroutineContext().ensureActive()
+            checkAccess()
+            if (ended) throw ChatFailure("PROTOCOL")
             when(event) {
-                is ChatStreamEvent.Text->{if(ended)throw ChatFailure("PROTOCOL");output.append(event.value);if(output.toString().toByteArray(Charsets.UTF_8).size>MemoryExtractions.OUTPUT_LIMIT)throw ChatFailure("MEMORY_EXTRACTION_FORMAT")}
+                is ChatStreamEvent.Text->{
+                    if (event.value.length > MemoryExtractions.OUTPUT_LIMIT - output.length) throw ChatFailure("MEMORY_EXTRACTION_FORMAT")
+                    output.append(event.value)
+                }
                 is ChatStreamEvent.Reasoning->Unit
-                is ChatStreamEvent.RoundEnd->{if(ended)throw ChatFailure("PROTOCOL");ended=true}
+                is ChatStreamEvent.RoundEnd->ended=true
             }
         }
         if(!ended)throw ChatFailure("TRUNCATED")
-        val candidates=try {MemoryExtractions.decode(output.toString())}catch(e:ChatFailure){throw e}catch(_:Exception){throw ChatFailure("MEMORY_EXTRACTION_FORMAT")}
+        currentCoroutineContext().ensureActive()
+        checkAccess()
+        val candidates=try {MemoryExtractions.decode(output.toString(),allowEmpty)}catch(e:ChatFailure){throw e}catch(_:Exception){throw ChatFailure("MEMORY_EXTRACTION_FORMAT")}
         return MemoryExtractionResult(candidates)
     }
 }

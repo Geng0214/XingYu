@@ -19,6 +19,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.api.image.ImageGenerationEndpoint
+import com.ai.assistance.operit.api.image.RoleImagePreferences
+import com.ai.assistance.operit.api.image.imageBinding
+import androidx.compose.ui.platform.LocalContext
 import com.ai.assistance.operit.data.model.*
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -71,8 +74,15 @@ import com.ai.assistance.operit.data.model.*
 }
 
 @Composable internal fun ImageGenerationDialog(role:RoleEntity,chat:ChatEntity,state:CompanionState,vm:CompanionViewModel,onSettings:()->Unit,onDismiss:()->Unit) {
-    var selected by remember {mutableStateOf(state.imageGenerationConfigs.firstOrNull()?.id)}
-    val config=state.imageGenerationConfigs.firstOrNull {it.id==selected}
+    val context = LocalContext.current
+    val scope = role.scope()
+    val preferences = remember(context) { RoleImagePreferences(context) }
+    var saved by remember(scope) { mutableStateOf(preferences.read(scope)) }
+    var selected by remember(scope) { mutableStateOf(saved) }
+    val choices = remember(scope, state.imageGenerationConfigs) {
+        state.imageGenerationConfigs.associateBy { imageBinding(scope, it) }
+    }
+    val config = choices[selected]
     var prompt by remember {mutableStateOf("")}
     AlertDialog(onDismissRequest=onDismiss,icon={Icon(Icons.Default.AutoAwesome,null)},title={Text("让 ${role.name} 发来一张图片")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(13.dp)) {
@@ -81,7 +91,21 @@ import com.ai.assistance.operit.data.model.*
                 OutlinedButton(onClick={onDismiss();onSettings()},modifier=Modifier.fillMaxWidth()){Text("打开生图服务设置")}
             } else {
                 Text("选择服务",style=MaterialTheme.typography.labelLarge)
-                state.imageGenerationConfigs.forEach {item->FilterChip(selected==item.id,{selected=item.id},label={Text(item.name)})}
+                choices.forEach { (binding, item) ->
+                    FilterChip(selected == binding, { selected = binding },
+                        label = { Text(if (saved == binding) "${item.name} · 角色默认" else item.name) })
+                }
+                if (saved != null && !choices.containsKey(saved)) {
+                    Text("原生图服务已变更，请重新选择。", color = MaterialTheme.colorScheme.error)
+                }
+                if (config != null && saved != selected) {
+                    TextButton(onClick = { preferences.save(scope, config); saved = selected }) {
+                        Text("设为${role.name}的默认生图服务")
+                    }
+                }
+                if (saved != null) TextButton(onClick = { preferences.clear(scope); saved = null }) {
+                    Text("清除角色默认服务")
+                }
                 OutlinedTextField(prompt,{if(it.length<=ImageGenerations.MAX_PROMPT)prompt=it},Modifier.fillMaxWidth(),label={Text("图片提示词")},minLines=4,maxLines=9,
                     supportingText={Text("内容会直接发送到下方生图地址，不会先交给聊天模型改写。")})
                 if(config!=null)Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceVariant) {
@@ -93,6 +117,6 @@ import com.ai.assistance.operit.data.model.*
                 Text("确认后只请求一张。关闭页面不会改变在途请求；可在图片卡片上停止。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-    },confirmButton={if(config!=null)TextButton(enabled=prompt.isNotBlank()&&state.generatingImageId==null&&state.busyChat==null&&!state.working,onClick={val value=prompt.trim();onDismiss();vm.generateImage(role.scope(),chat.id,config.id,value)}){Text("生成图片")}},
+    },confirmButton={if(config!=null)TextButton(enabled=prompt.isNotBlank()&&state.generatingImageId==null&&state.busyChat==null&&!state.working,onClick={val value=prompt.trim();onDismiss();vm.generateImage(scope,chat.id,config,value)}){Text("生成图片")}},
         dismissButton={TextButton(onClick=onDismiss){Text("取消")}})
 }

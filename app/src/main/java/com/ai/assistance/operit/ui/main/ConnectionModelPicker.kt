@@ -58,14 +58,14 @@ private data class CatalogChannel(val id:String?,val name:String,val models:List
             finally {loading=false}
         }
     }
-    ConnectionSection("模型列表",if(entries.isEmpty())"选择当前渠道使用的文本模型。"else"本次已读取 ${entries.sumOf {it.models.size}} 个模型。",action={
+    ConnectionSection("模型列表",if(entries.isEmpty())"选择当前服务使用的聊天模型。"else"本次已读取 ${entries.sumOf {it.models.size}} 个模型。",action={
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            OutlinedButton(enabled=!loading&&!state.working,onClick={fetch(false)},shape=RoundedCornerShape(6.dp)){Text(if(loading)"正在拉取…"else"拉取当前渠道")}
-            OutlinedButton(enabled=!loading&&!state.working&&state.configs.isNotEmpty(),onClick={fetch(true)},shape=RoundedCornerShape(6.dp)){Text("拉取全部渠道")}
+            OutlinedButton(enabled=!loading&&!state.working,onClick={fetch(false)},shape=RoundedCornerShape(6.dp)){Text(if(loading)"正在获取…"else"获取模型")}
+            OutlinedButton(enabled=!loading&&!state.working&&state.configs.isNotEmpty(),onClick={fetch(true)},shape=RoundedCornerShape(6.dp)){Text("获取全部服务")}
         }
     }) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val input:@Composable (Modifier)->Unit={modifier->OutlinedTextField(model,onModel,modifier,label={Text("当前文本模型 ID")},singleLine=true,shape=RoundedCornerShape(6.dp),textStyle=MaterialTheme.typography.bodySmall)}
+            val input:@Composable (Modifier)->Unit={modifier->OutlinedTextField(model,onModel,modifier,label={Text("聊天模型")},singleLine=true,shape=RoundedCornerShape(6.dp),textStyle=MaterialTheme.typography.bodySmall)}
             val picker:@Composable (Modifier)->Unit={modifier->OutlinedButton(enabled=!loading&&!state.working,onClick={if(currentModels==null)fetch(false)else showing=true},modifier=modifier,shape=RoundedCornerShape(6.dp)){Text("选择")}}
             if(maxWidth<500.dp||LocalDensity.current.fontScale>1.3f)Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 input(Modifier.fillMaxWidth());picker(Modifier.fillMaxWidth())
@@ -83,7 +83,7 @@ private data class CatalogChannel(val id:String?,val name:String,val models:List
         }
         if(entries.isNotEmpty())OutlinedButton(onClick={showAll=true},shape=RoundedCornerShape(6.dp)){Text("查看模型列表（${entries.sumOf {it.models.size}}）")}
         failures.forEach {(channel,error)->Text("$channel：$error",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
-        Text("拉取只读取模型列表，不发送聊天内容。模型选择后请保存渠道。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("获取只读取模型列表，不发送聊天内容。选择后记得保存服务。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if(showing)ModelCatalogDialog(checkNotNull(currentModels),model,{onModel(it);showing=false}){showing=false}
     if(showAll)CatalogChannelsDialog(entries,{id,chosen->onCatalogChoice(id,chosen);showAll=false}){showAll=false}
@@ -114,9 +114,9 @@ private data class CatalogChannel(val id:String?,val name:String,val models:List
 
 @Composable private fun CatalogChannelsDialog(channels:List<CatalogChannel>,onChoose:(String?,String)->Unit,onDismiss:()->Unit) {
     var query by remember {mutableStateOf("")}
-    AlertDialog(onDismissRequest=onDismiss,title={Text("渠道模型列表")},text={
+    AlertDialog(onDismissRequest=onDismiss,title={Text("服务模型列表")},text={
         Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text("搜索渠道或模型")},singleLine=true)
+            OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text("搜索服务或模型")},singleLine=true)
             val visible=channels.map {channel->channel to channel.models.filter {channel.name.contains(query,true)||it.id.contains(query,true)||it.name?.contains(query,true)==true}}
             if(visible.sumOf {it.second.size}==0)Text(if(channels.isEmpty())"没有成功读取的模型。"else"没有匹配的模型。")
             LazyColumn(Modifier.heightIn(max=320.dp)) {

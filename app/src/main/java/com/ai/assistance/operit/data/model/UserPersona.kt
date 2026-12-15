@@ -1,5 +1,21 @@
 package com.ai.assistance.operit.data.model
 
+@androidx.room.Entity(tableName = "personal_profile")
+data class PersonalProfile(
+    @androidx.room.PrimaryKey val id: Int = 1,
+    val name: String,
+    val bio: String,
+    val avatar: ByteArray?
+)
+
+data class ProfileText(val name: String, val bio: String) {
+    fun forChat(role: RoleEntity): RoleEntity {
+        if (role.isRaw() || role.personaEnabled) return role
+        UserPersona.validate(name, bio, true)
+        return role.copy(userName = name, userPersona = bio, personaEnabled = true)
+    }
+}
+
 /** User-authored identity belongs to exactly one role space, never to a shared model configuration. */
 object UserPersona {
     const val NAME_LIMIT=40

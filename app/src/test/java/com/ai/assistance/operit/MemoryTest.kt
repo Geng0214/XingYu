@@ -21,8 +21,8 @@ class MemoryTest {
     private val chat=ChatEntity("chat-a",role.id,"model","会话")
     private fun memory(id:String="memory",kind:String="preference",content:String="喜欢热咖啡",enabled:Boolean=true,priority:Int=50,updatedAt:Long=10)=
         MemoryEntry(id,role.id,role.spaceId,kind,"标题 $id",content,enabled,priority,version=1,createdAt=1,updatedAt=updatedAt)
-    private fun resolve(r:RoleEntity=role,memories:List<MemoryEntry>,text:String="你还记得吗")=
-        RequestContext.resolve(r.scope(),r,chat,emptyList(),text,emptyList(),emptyList(),memories=memories)
+    private fun resolve(r:RoleEntity=role,memories:List<MemoryEntry>,text:String="你还记得吗",budget:Int=600)=
+        RequestContext.resolve(r.scope(),r,chat,emptyList(),text,emptyList(),emptyList(),memories=memories,memoryTokenBudget=budget)
     private fun rejected(code:String,block:()->Unit){try{block();fail("Expected $code")}catch(e:ChatFailure){assertEquals(code,e.code)}}
 
     @Test fun fourKindsAreVisibleAndFictionalStoryIsExplicitlySeparatedFromReality() {
@@ -57,14 +57,17 @@ class MemoryTest {
             memory("older",content="旧",priority=10,updatedAt=10),
             memory("off",enabled=false,priority=100)
         )
-        val result=resolve(memories=entries)
+        val daily=resolve(memories=entries)
+        assertEquals("budget",daily.memories.decisions.single {it.id=="large"}.reason)
+        assertTrue(CoreSnapshot.estimate(daily.memories.instruction)<=600)
+        val result=resolve(memories=entries,budget=4000)
         assertEquals("included",result.memories.decisions.single {it.id=="large"}.reason)
         assertEquals("budget",result.memories.decisions.single {it.id=="budget"}.reason)
         assertEquals("disabled",result.memories.decisions.single {it.id=="off"}.reason)
         assertTrue(result.memories.characters<=Memories.BUDGET)
         assertEquals(result.memories.characters,result.memories.decisions.sumOf {it.characters})
         assertTrue(result.systemInstruction.indexOf("标题 newer")<result.systemInstruction.indexOf("标题 older"))
-        assertEquals(result.memories,resolve(memories=entries.reversed()).memories)
+        assertEquals(result.memories,resolve(memories=entries.reversed(),budget=4000).memories)
     }
 
     @Test fun rawModeExcludesMemoryAndFrozenResolutionSurvivesTwentyEdits() {

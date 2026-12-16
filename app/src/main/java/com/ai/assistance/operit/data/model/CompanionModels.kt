@@ -132,6 +132,7 @@ fun errorText(code: String): String = when (code) {
     "RELATIONSHIP_CHANGED" -> "关系已被修改或删除，请重新打开后编辑。"
     "MEMORY_LIMIT" -> "每个角色最多保存 64 条长期记忆，请整理后再添加。"
     "MEMORY_CHANGED" -> "记忆已被修改或删除，请重新打开后编辑。"
+    "CORE_NOTE_LIMIT" -> "笔记超过容量，请先合并或删除旧条目。原内容已保留。"
     "MEMORY_CONFLICT" -> "检测到可能重复或冲突的记忆，请查看比较结果并选择并存或替换。"
     "MEMORY_EXTRACTION_FORMAT" -> "模型没有返回有效的记忆候选。没有保存任何内容，请重试或手工新建记忆。"
     "MEMORY_SOURCE_LIMIT" -> "所选对话片段过长，无法安全提炼。请改为手工新建记忆。"

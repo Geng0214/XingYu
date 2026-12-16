@@ -46,29 +46,36 @@ interface RequestStore {
 
 class RoomRequestStore(
     private val db: AppDatabase,
-    private val timeAwareness: (RoleAccessScope) -> Boolean = { false }
+    private val timeAwareness: (RoleAccessScope) -> Boolean = { false },
+    internal val notes: CoreNotes? = null
 ) : RequestStore {
     val contexts = PrivateChatContexts(db)
+    private suspend fun withNotes(scope: RoleAccessScope, chatId: String, prepare: suspend (CoreSnapshot?) -> RequestSnapshot): RequestSnapshot {
+        val role = db.dao().role(scope.roleId) ?: throw ChatFailure("ACCESS")
+        if (role.scope() != scope || db.dao().chat(scope.roleId, scope.spaceId, chatId) == null) throw ChatFailure("ACCESS")
+        val frozen = if (role.isRaw()) null else withContext(Dispatchers.IO) { notes?.snapshot(scope, chatId) }
+        return db.withTransaction { prepare(frozen) }
+    }
     override suspend fun prepare(scope:RoleAccessScope,chatId:String,text:String,requestId:String)=prepareWithImage(scope,chatId,text,null,requestId)
-    override suspend fun prepareFollowUp(scope: RoleAccessScope, chatId: String, text: String, requestId: String, previous: ModelConfigData): RequestSnapshot = db.withTransaction {
+    override suspend fun prepareFollowUp(scope: RoleAccessScope, chatId: String, text: String, requestId: String, previous: ModelConfigData): RequestSnapshot = withNotes(scope,chatId) { frozen ->
         val chat = db.dao().chat(scope.roleId, scope.spaceId, chatId) ?: throw ChatFailure("ACCESS")
         val config = db.dao().config(chat.configId) ?: throw ChatFailure("MODEL_CONFIG_CHANGED")
         // The queued text was approved for the previous reply's model service. Check before inserting messages.
         if (config.id != previous.id || config.version != previous.version) throw ChatFailure("MODEL_CONFIG_CHANGED")
-        preparePayload(scope, chatId, text, null, null, null, null, null, requestId)
+        preparePayload(scope, chatId, text, null, null, null, null, null, requestId, frozen)
     }
     override suspend fun prepareWithImage(scope:RoleAccessScope,chatId:String,text:String,image:PromptImage?,requestId:String)=prepareWithContent(scope,chatId,text,image,null,requestId)
     override suspend fun prepareWithContent(scope:RoleAccessScope,chatId:String,text:String,image:PromptImage?,material:PromptMaterial?,requestId:String)=prepareWithPayload(scope,chatId,text,image,material,null,requestId)
-    override suspend fun prepareWithPayload(scope: RoleAccessScope, chatId: String, text: String, image:PromptImage?,material:PromptMaterial?,sticker:PromptSticker?, requestId: String): RequestSnapshot = db.withTransaction {
-        preparePayload(scope,chatId,text,image,material,sticker,null,null,requestId)
+    override suspend fun prepareWithPayload(scope: RoleAccessScope, chatId: String, text: String, image:PromptImage?,material:PromptMaterial?,sticker:PromptSticker?, requestId: String): RequestSnapshot = withNotes(scope,chatId) {
+        preparePayload(scope,chatId,text,image,material,sticker,null,null,requestId,it)
     }
-    override suspend fun prepareWithQuote(scope:RoleAccessScope,chatId:String,text:String,image:PromptImage?,material:PromptMaterial?,sticker:PromptSticker?,quote:MessageQuoteSnapshot?,requestId:String):RequestSnapshot = db.withTransaction {
-        preparePayload(scope,chatId,text,image,material,sticker,null,quote,requestId)
+    override suspend fun prepareWithQuote(scope:RoleAccessScope,chatId:String,text:String,image:PromptImage?,material:PromptMaterial?,sticker:PromptSticker?,quote:MessageQuoteSnapshot?,requestId:String):RequestSnapshot = withNotes(scope,chatId) {
+        preparePayload(scope,chatId,text,image,material,sticker,null,quote,requestId,it)
     }
-    override suspend fun prepareWithVoice(scope:RoleAccessScope,chatId:String,text:String,voice:PromptVoice?,quote:MessageQuoteSnapshot?,requestId:String):RequestSnapshot = db.withTransaction {
-        preparePayload(scope,chatId,text,null,null,null,voice,quote,requestId)
+    override suspend fun prepareWithVoice(scope:RoleAccessScope,chatId:String,text:String,voice:PromptVoice?,quote:MessageQuoteSnapshot?,requestId:String):RequestSnapshot = withNotes(scope,chatId) {
+        preparePayload(scope,chatId,text,null,null,null,voice,quote,requestId,it)
     }
-    private suspend fun preparePayload(scope:RoleAccessScope,chatId:String,text:String,image:PromptImage?,material:PromptMaterial?,sticker:PromptSticker?,voice:PromptVoice?,quote:MessageQuoteSnapshot?,requestId:String):RequestSnapshot {
+    private suspend fun preparePayload(scope:RoleAccessScope,chatId:String,text:String,image:PromptImage?,material:PromptMaterial?,sticker:PromptSticker?,voice:PromptVoice?,quote:MessageQuoteSnapshot?,requestId:String,core:CoreSnapshot?):RequestSnapshot {
         require((text.isNotBlank()||image!=null||material!=null||sticker!=null||voice!=null) && text.length <= 12000)
         // 酒馆正则脚本：用户输入先经脚本替换再入库，存储/展示/提示三者一致；替换后超长拒绝不截断。
         val text=RegexScripts.apply(text,db.regex().read(scope.roleId,scope.spaceId),"user_input")
@@ -105,7 +112,7 @@ class RoomRequestStore(
         val storedText=if(text.isBlank()&&frozenVoice!=null)frozenVoice.label() else text
         val resolved = RequestContext.resolve(scope,db.chatIdentity(role),chat,history,storedText,db.worldbook().read(scope.roleId,scope.spaceId),db.relationships().read(scope.roleId,scope.spaceId),historyAttachments,frozenImage,historyMaterials,frozenMaterial,historyStickers,frozenSticker,config.visionEnabled,
             db.memories().read(scope.roleId,scope.spaceId),db.environment().profile(scope.roleId,scope.spaceId),now,plannerEntries=db.planner().readPlanner(scope.roleId,scope.spaceId),cycleRecords=db.planner().readCycles(scope.roleId,scope.spaceId),presets=db.preset().read(scope.roleId,scope.spaceId),
-            currentQuote=frozenQuote, timeAware=timeAwareness(scope))
+            currentQuote=frozenQuote, timeAware=timeAwareness(scope), coreSnapshot=core)
         val reply = UUID.randomUUID().toString()
         val userId=UUID.randomUUID().toString()
         dao.insertMessages(listOf(
@@ -210,7 +217,11 @@ class ChatCoordinator(private val store: RequestStore, private val service: AISe
         }
         currentCoroutineContext().ensureActive()
         check()
-        return contexts.commit(work, generated, check)
+        val count = contexts.commit(work, generated, check)
+        if (work.plan.trigger != SummaryTrigger.MANUAL && store is RoomRequestStore) {
+            withContext(NonCancellable + Dispatchers.IO) { store.notes?.reset(work.view.role.scope(), work.view.chatId) }
+        }
+        return count
     }
 
     suspend fun summarizeNow(expected: ChatContextView): Int = kotlinx.coroutines.coroutineScope {

@@ -9,6 +9,9 @@ import com.ai.assistance.operit.api.chat.llmprovider.ChatStreamEvent
 import com.ai.assistance.operit.api.chat.llmprovider.OpenAIProvider
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.ChatFailure
+import com.ai.assistance.operit.data.model.CoreNotes
+import com.ai.assistance.operit.data.model.CoreSnapshot
+import com.ai.assistance.operit.data.model.RoleAccessScope
 import com.ai.assistance.operit.data.model.MessageEntity
 import com.ai.assistance.operit.data.model.MessageState
 import com.ai.assistance.operit.data.model.RequestSnapshot
@@ -29,7 +32,11 @@ object ScheduledMessageGenerator {
         if(!ModelGenerationGate.acquire(owner))return false
         val db=AppDatabase.open(context,CredentialVault(context))
         try {
-            val snapshot=prepare(db,item)
+            val core = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                if (db.dao().chat(item.roleId, item.spaceId, item.chatId) == null) throw ChatFailure("ACCESS")
+                CoreNotes(java.io.File(context.filesDir, "XingYu")).snapshot(RoleAccessScope(item.roleId, item.spaceId), item.chatId)
+            }
+            val snapshot=prepare(db,item,core)
             val key=CredentialVault(context).read(snapshot.config.credentialRef,snapshot.config.endpoint)
             val started=System.nanoTime()/1_000_000
             var first=-1L
@@ -66,7 +73,7 @@ object ScheduledMessageGenerator {
         }
     }
 
-    private suspend fun prepare(db:AppDatabase,item:ScheduledMessage):RequestSnapshot=db.withTransaction {
+    private suspend fun prepare(db:AppDatabase,item:ScheduledMessage,core:CoreSnapshot):RequestSnapshot=db.withTransaction {
         val role=db.dao().role(item.roleId)?.takeIf {it.spaceId==item.spaceId&&!it.isRaw()}?:throw ChatFailure("SCHEDULE_ROLE")
         val chat=db.dao().chat(item.roleId,item.spaceId,item.chatId)?:throw ChatFailure("ACCESS")
         val config=db.dao().config(item.configId)?:throw ChatFailure("SCHEDULE_CONFIG")
@@ -77,7 +84,7 @@ object ScheduledMessageGenerator {
             db.relationships().read(scope.roleId,scope.spaceId),db.dao().historyAttachments(scope.roleId,scope.spaceId,chat.id),null,
             db.dao().historyMaterials(scope.roleId,scope.spaceId,chat.id),null,db.dao().historyStickers(scope.roleId,scope.spaceId,chat.id),null,false,
             db.memories().read(scope.roleId,scope.spaceId),db.environment().profile(scope.roleId,scope.spaceId),now,
-            plannerEntries=db.planner().readPlanner(scope.roleId,scope.spaceId),cycleRecords=db.planner().readCycles(scope.roleId,scope.spaceId))
+            plannerEntries=db.planner().readPlanner(scope.roleId,scope.spaceId),cycleRecords=db.planner().readCycles(scope.roleId,scope.spaceId),coreSnapshot=core)
         val requestId=UUID.randomUUID().toString()
         val assistantId=UUID.randomUUID().toString()
         val createdAt=maxOf(now,(history.maxOfOrNull {it.createdAt}?:0L)+1)

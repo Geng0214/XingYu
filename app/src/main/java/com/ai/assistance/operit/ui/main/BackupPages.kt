@@ -140,6 +140,7 @@ import java.util.Date
             OutlinedTextField(password,{if(it.length<=128)password=it},Modifier.fillMaxWidth(),label={Text("备份口令")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!state.working)
             if(creating)OutlinedTextField(repeat,{if(it.length<=128)repeat=it},Modifier.fillMaxWidth(),label={Text("再次输入口令")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!state.working)
         }
+        if (creating) Text("核心笔记只在本机以明文保存，取得原文件的人可以阅读。手动和每日备份均不包含核心笔记，不能通过恢复备份找回旧内容。使用云端模型时，注入内容会发送给模型服务。")
         if(preview) {
             Text("追加独立副本，保留本机全部数据。原有身份全部重新分配；中断请求不会自动续发。插件文件仅保存，恢复时不执行脚本或连接服务。")
             Text("导入的扩展与角色授权均关闭。使用前请核对模型和 MCP 服务地址；本机隐私锁设置不变。")

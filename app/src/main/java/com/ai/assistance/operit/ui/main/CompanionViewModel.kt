@@ -105,6 +105,7 @@ data class CompanionState(val ready: Boolean=false, val fatal: Boolean=false,
 
 
 class CompanionViewModel(app: Application) : AndroidViewModel(app) {
+    private val coreNotes = CoreNotes(java.io.File(app.filesDir, "XingYu"))
     private val _state = MutableStateFlow(CompanionState())
     val state = _state.asStateFlow()
     private val notices = Channel<String>(Channel.BUFFERED)
@@ -222,7 +223,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
                     if(ToolPkgAddress.isLocal(permission.endpoint))LocalToolPkgSession({toolPackages.load(permission)})
                     else mcpServices.open(permission)
                 },{call->val permit=privacy.permit();val answer=approvals.await(call);privacy.requirePermit(permit);answer},executionAllowed={privacy.state.value.canAccess},accessVersion={privacy.state.value.epoch})
-                coordinator=ChatCoordinator(RoomRequestStore(db, proactivePreferences::timeAwarenessEnabled),ToolChatService(service,mcpServices::modelName,toolDispatcher::execute),vault,viewModelScope,
+                coordinator=ChatCoordinator(RoomRequestStore(db, proactivePreferences::timeAwarenessEnabled, coreNotes),ToolChatService(service,mcpServices::modelName,toolDispatcher::execute),vault,viewModelScope,
                     accessAllowed={privacy.state.value.canAccess},accessVersion={privacy.state.value.epoch})
                 launch {db.extensions().extensions().collect {rows->_state.update {it.copy(extensions=rows)}}}
                 launch {db.toolpkgs().list().collect {rows->_state.update {it.copy(toolPackages=rows)}}}
@@ -921,6 +922,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         if(activeVoiceConversation?.let {it.scope==scope&&it.chatId==id}==true)endVoiceConversation()
         cancelImageGenerationFor(scope,id)
         playCoordinator.mutateRole(scope,id) {coordinator.mutate(scope,id) { repository.deleteChat(scope,id,memoryDisposition) }}
+        withContext(Dispatchers.IO) { coreNotes.reset(scope, id) }
         proactivePreferences.clearContact(scope)
         ProactiveScheduler.sync(getApplication(), proactivePreferences.enabled())
         uiPreferences.clearChatStatisticsOrigin(scope)
@@ -1084,11 +1086,13 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun previewRelationships(scope:RoleAccessScope,chatId:String,text:String,ready:(RequestContext.Resolved)->Unit)=relationshipAction {
         val permit=privacy.permit()
+        repository.requireChat(scope, chatId)
+        val frozen = withContext(Dispatchers.IO) { coreNotes.snapshot(scope, chatId, preview = true) }
         val resolved=db.withTransaction {
             val role=repository.requireRole(scope);val chat=repository.requireChat(scope,chatId)
             RequestContext.resolve(scope,db.chatIdentity(role),chat,db.dao().history(scope.roleId,scope.spaceId,chatId),text,
                 db.worldbook().read(scope.roleId,scope.spaceId),db.relationships().read(scope.roleId,scope.spaceId),
-                memories=db.memories().read(scope.roleId,scope.spaceId),timeAware=proactivePreferences.timeAwarenessEnabled(scope))
+                memories=db.memories().read(scope.roleId,scope.spaceId),timeAware=proactivePreferences.timeAwarenessEnabled(scope),coreSnapshot=frozen)
         }
         privacy.requirePermit(permit)
         withContext(Dispatchers.Main){ready(resolved)}
@@ -1198,13 +1202,54 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             ChatContextMode.DYNAMIC -> throw ChatFailure("CONTEXT_DYNAMIC_MEMORY")
         })
     }
+    fun readCoreLimits(scope: RoleAccessScope, ready: (CoreLimits) -> Unit) = memoryAction {
+        val permit = privacy.permit()
+        repository.requireRole(scope)
+        val value = withContext(Dispatchers.IO) { coreNotes.limits(scope) }
+        withContext(Dispatchers.Main) { privacy.requirePermit(permit); ready(value) }
+    }
+
+    fun changeCoreLimits(scope: RoleAccessScope, original: CoreLimits, next: CoreLimits, done: () -> Unit) = memoryAction {
+        val permit = privacy.permit()
+        repository.requireRole(scope)
+        withContext(Dispatchers.IO) { privacy.requirePermit(permit); coreNotes.changeLimits(scope, original, next) }
+        withContext(Dispatchers.Main) { privacy.requirePermit(permit); done() }
+    }
+
+    fun openCoreNote(scope: RoleAccessScope, kind: NoteKind, ready: (NoteDocument) -> Unit) = memoryAction {
+        val permit = privacy.permit()
+        repository.requireRole(scope)
+        val document = withContext(Dispatchers.IO) { coreNotes.open(scope, kind) }
+        withContext(Dispatchers.Main) { privacy.requirePermit(permit); ready(document) }
+    }
+
+    fun saveCoreNote(document: NoteDocument, value: String, done: () -> Unit) = memoryAction {
+        val permit = privacy.permit()
+        coordinator.mutateRoleAndGroups(document.scope, { false }) {
+            repository.requireRole(document.scope)
+            withContext(Dispatchers.IO) { privacy.requirePermit(permit); coreNotes.save(document, value) }
+        }
+        withContext(Dispatchers.Main) { privacy.requirePermit(permit); done() }
+    }
+
+    fun refreshCoreNotes(scope: RoleAccessScope, chatId: String, done: () -> Unit) = memoryAction {
+        val permit = privacy.permit()
+        coordinator.mutate(scope, chatId) {
+            repository.requireChat(scope, chatId)
+            withContext(Dispatchers.IO) { privacy.requirePermit(permit); coreNotes.reset(scope, chatId) }
+        }
+        withContext(Dispatchers.Main) { privacy.requirePermit(permit); done() }
+    }
+
     fun previewMemories(scope:RoleAccessScope,chatId:String,text:String,ready:(RequestContext.Resolved)->Unit)=memoryAction {
         val permit=privacy.permit()
+        repository.requireChat(scope, chatId)
+        val frozen = withContext(Dispatchers.IO) { coreNotes.snapshot(scope, chatId, preview = true) }
         val resolved=db.withTransaction {
             val role=repository.requireRole(scope);val chat=repository.requireChat(scope,chatId)
             RequestContext.resolve(scope,db.chatIdentity(role),chat,db.dao().history(scope.roleId,scope.spaceId,chatId),text,
                 db.worldbook().read(scope.roleId,scope.spaceId),db.relationships().read(scope.roleId,scope.spaceId),
-                memories=db.memories().read(scope.roleId,scope.spaceId),timeAware=proactivePreferences.timeAwarenessEnabled(scope))
+                memories=db.memories().read(scope.roleId,scope.spaceId),timeAware=proactivePreferences.timeAwarenessEnabled(scope),coreSnapshot=frozen)
         }
         privacy.requirePermit(permit)
         withContext(Dispatchers.Main){ready(resolved)}
@@ -1538,10 +1583,12 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun previewWorldbook(scope:RoleAccessScope,chatId:String,text:String,ready:(RequestContext.Resolved)->Unit)=worldbookAction {
         val permit=privacy.permit()
+        repository.requireChat(scope, chatId)
+        val frozen = withContext(Dispatchers.IO) { coreNotes.snapshot(scope, chatId, preview = true) }
         val resolved=db.withTransaction {
             val role=repository.requireRole(scope);val chat=repository.requireChat(scope,chatId)
             RequestContext.resolve(scope,db.chatIdentity(role),chat,db.dao().history(scope.roleId,scope.spaceId,chatId),text,db.worldbook().read(scope.roleId,scope.spaceId),db.relationships().read(scope.roleId,scope.spaceId),
-                memories=db.memories().read(scope.roleId,scope.spaceId),timeAware=proactivePreferences.timeAwarenessEnabled(scope))
+                memories=db.memories().read(scope.roleId,scope.spaceId),timeAware=proactivePreferences.timeAwarenessEnabled(scope),coreSnapshot=frozen)
         }
         privacy.requirePermit(permit)
         withContext(Dispatchers.Main){ready(resolved)}
@@ -1615,6 +1662,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         val reminderIds=db.planner().readPlanner(scope.roleId,scope.spaceId).map {it.id}
         val chatToDelete = db.dao().privateChat(scope.roleId, scope.spaceId)
         playCoordinator.mutateRole(scope) {coordinator.mutateRoleAndGroups(scope,{group->db.groups().forRole(scope.roleId,scope.spaceId).any {it.value().scope==group}}) { repository.deleteRole(scope) }}
+        withContext(Dispatchers.IO) { coreNotes.removeRole(scope) }
         uiPreferences.clearChatStatisticsOrigin(scope)
         RoleVoicePreferences(getApplication<Application>()).clear(scope)
         com.ai.assistance.operit.api.image.RoleImagePreferences(getApplication<Application>()).clear(scope)

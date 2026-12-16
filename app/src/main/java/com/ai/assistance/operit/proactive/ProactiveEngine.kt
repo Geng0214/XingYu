@@ -59,8 +59,12 @@ internal class ProactiveEngine(
             try {
                 // 预留和获取占位结果之间不能丢失取消信号，否则会留下无法释放的待发记录。
                 val prepared = try {
+                    val core = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.ai.assistance.operit.data.model.CoreNotes(java.io.File(context.filesDir, "XingYu"))
+                            .snapshot(scope, setting.chatId)
+                    }
                     withContext(NonCancellable) {
-                        repository.prepare(setting, preferences.dailyLimit(), now, zone, surface, options) { config ->
+                        repository.prepare(setting, preferences.dailyLimit(), now, zone, surface, options, core) { config ->
                             preferences.enabled() && preferences.authorized(setting, config) &&
                                 ProactiveRuntime.permits(surface, options, scope, setting.chatId)
                         }

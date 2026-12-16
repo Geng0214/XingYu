@@ -61,6 +61,76 @@ import java.util.Date
     var selected by remember(scope, query, pinnedOnly, data?.entries) { mutableStateOf(emptySet<String>()) }
     var deletingSelection by remember(scope) { mutableStateOf(emptyList<MemoryEntry>()) }
     var preview by remember(scope){mutableStateOf(false)}
+    var document by remember(scope) { mutableStateOf<NoteDocument?>(null) }
+    var updated by remember(scope) { mutableStateOf("") }
+    var limits by remember(scope) { mutableStateOf<CoreLimits?>(null) }
+    limits?.let { original ->
+        val fields = remember(original) { original.values().map { it.toString() }.toMutableStateList() }
+        val labels = listOf("长期笔记字符数", "角色用户档案字符数", "日常聊天", "事件回忆", "引用原话", "深度回忆")
+        fun validField(index: Int): Boolean {
+            val count = fields[index].toIntOrNull() ?: return false
+            return count in 1..(if (index < 2) 16000 else 4000)
+        }
+        val valid = fields.indices.all { validField(it) }
+        MemorySurface("容量与费用", role.name, { if (!state.working) limits = null }, state.memoryError) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("笔记容量按字符计算，最多 16,000 字符。调低容量不会截断已有笔记。")
+                fields.indices.forEach { index ->
+                    if (index == 2) Text("每次请求只使用一个场景的预算，按本机估算的 Token 数筛选，最高 4,000。当前私聊使用日常预算，其他三项随历史检索功能启用。实际用量以模型服务为准。")
+                    OutlinedTextField(fields[index], { input ->
+                        if (input.length <= 5 && input.all { it in '0'..'9' }) fields[index] = input
+                    }, Modifier.fillMaxWidth(), label = { Text(labels[index]) }, singleLine = true,
+                        isError = !validField(index))
+                }
+                Button(enabled = valid && !state.working, onClick = {
+                    val v = fields.map { it.toInt() }
+                    vm.changeCoreLimits(scope, original, CoreLimits(v[0],v[1],v[2],v[3],v[4],v[5])) {
+                        limits = null
+                        updated = "容量与预算已保存"
+                    }
+                }) { Text("保存设置") }
+            }
+        }
+        return
+    }
+    document?.let { original ->
+        var value by remember(original) { mutableStateOf(original.text) }
+        var agreed by remember(original) { mutableStateOf(false) }
+        var confirming by remember(original) { mutableStateOf(false) }
+        fun save() {
+            vm.saveCoreNote(original, value) { document = null; updated = "笔记已保存" }
+        }
+        val length = value.codePointCount(0, value.length)
+        val shared = original.kind == NoteKind.SHARED
+        MemorySurface(original.kind.label, role.name, { if (!state.working) document = null }, state.memoryError) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (shared) "此档案对所有角色和空间共享。只写你愿意公开给所有角色的内容。" else "仅此角色可用。用空行分隔条目，超过请求预算的整段不会发送。")
+                OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth(), minLines = 8, enabled = !state.working,
+                    label = { Text("Markdown 笔记") }, isError = length > original.limit,
+                    supportingText = { Text("$length / ${original.limit} 字符" + if (length > original.limit) "，请合并或删除旧条目" else "") })
+                Text("末尾追加的文字在刷新快照或自动摘要完成后生效。改写或清空会永久删除原内容，不留备份。")
+                if (shared && value.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(agreed, { agreed = it })
+                    Text("允许所有角色读取这份共享档案")
+                }
+                Button(enabled = !state.working && value != original.text && length <= original.limit &&
+                    (!shared || value.isBlank() || agreed), onClick = {
+                    if (value.startsWith(original.text)) save() else confirming = true
+                }) { Text("保存笔记") }
+            }
+        }
+        if (confirming) AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(if (value.isBlank()) "永久清空这份笔记？" else "永久替换原内容？") },
+            text = { Text("保存后，原内容会被永久删除，无法找回。已有聊天记录不会改变。" +
+                if (shared) "这次修改将影响所有角色。" else "") },
+            confirmButton = { TextButton(onClick = { confirming = false; save() }, enabled = !state.working) {
+                Text(if (value.isBlank()) "永久清空" else "确认替换", color = MaterialTheme.colorScheme.error)
+            } },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("继续编辑") } }
+        )
+        return
+    }
     MemorySurface("长期记忆",role.name,{if(!state.working)onDismiss()},state.memoryError) {
         val loaded=data
         val now = System.currentTimeMillis()
@@ -85,6 +155,24 @@ import java.util.Date
                             Text("记忆可以始终带入，也可以只在本机检索命中时带入。过期或暂时忘记的内容不会发送给模型。",style=MaterialTheme.typography.bodyMedium)
                         }
                     }
+                }
+                item {
+                    Text("核心笔记", style = MaterialTheme.typography.titleMedium)
+                    Text("笔记以明文保存在应用私有目录。取得文件的人可以阅读，卸载后文件会被删除。使用云端模型时，注入的内容会发给模型服务。", style = MaterialTheme.typography.bodyMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (kind in NoteKind.entries) OutlinedButton(enabled = !state.working, onClick = {
+                            vm.openCoreNote(scope, kind) { document = it }
+                        }) { Text(kind.label) }
+                        TextButton(enabled = !state.working, onClick = {
+                            vm.readCoreLimits(scope) { limits = it }
+                        }) { Text("容量与费用") }
+                        loaded.chats.singleOrNull()?.let { chat ->
+                            TextButton(enabled = !state.working, onClick = {
+                                vm.refreshCoreNotes(scope, chat.id) { updated = "下次发送将使用最新笔记" }
+                            }) { Text("刷新记忆快照") }
+                        }
+                    }
+                    if (updated.isNotEmpty()) Text(updated, color = MaterialTheme.colorScheme.primary)
                 }
                 item {FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Button(onClick={creating=true},enabled=!state.working&&loaded.entries.size<Memories.MAX_ENTRIES){Icon(Icons.Default.Add,null);Spacer(Modifier.width(6.dp));Text("新建记忆")}
@@ -233,6 +321,9 @@ import java.util.Date
                 Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.clickable(enabled=!state.working){conflictPolicy="replace"}) {RadioButton(conflictPolicy=="replace",{conflictPolicy="replace"},enabled=!state.working);Text("用当前内容替换这些记忆（旧内容可恢复）")}
             }
             Text("内容只保存在当前角色的本机加密数据中。只有启用后才会随之后的角色模式请求发给当前模型服务。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if (initial != null && (title != initial.title || content != initial.content)) {
+                Text("保存后会永久替换这条记忆的旧内容，无法在这里撤销。已有聊天记录不会改变。",color=MaterialTheme.colorScheme.error)
+            }
             if(!valid)Text("请选择类型并填写标题和内容，同时检查字数。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
             Spacer(Modifier.height(8.dp))
         }
@@ -269,11 +360,11 @@ import java.util.Date
             Button(onClick={val id=chatId;if(id!=null)vm.previewMemories(role.scope(),id,text){result=it}},enabled=!state.working&&text.isNotBlank()&&data.chats.any {it.id==chatId},
                 modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("计算这次请求")}
             result?.let {resolved->
-                Text("记忆 ${resolved.memories.characters}/${Memories.BUDGET} 字符",style=MaterialTheme.typography.titleMedium)
+                Text("记忆 ${resolved.memories.characters}/${Memories.BUDGET} 字符 · 估算 ${CoreSnapshot.estimate(resolved.memories.instruction)} Token",style=MaterialTheme.typography.titleMedium)
                 resolved.memories.decisions.forEach {decision->Text("${Memories.label(decision.kind)} · ${decision.title} · "+when(decision.reason){
                     "included"->"已选中（${decision.characters} 字符，匹配 ${decision.matchPercent}%）";"disabled"->"已关闭";"forgotten"->"已暂时忘记";"expired"->"已过期";"outside_window"->"超出记忆时间范围";"no_match"->"本次内容未命中（${decision.matchPercent}%）";"budget"->"超出剩余预算";"raw_mode"->"原味模式不注入";else->decision.reason
                 })}
-                if(resolved.memories.decisions.isEmpty())Text("此角色还没有长期记忆。")
+                if(resolved.memories.decisions.isEmpty() && resolved.memories.instruction.isEmpty())Text("此角色还没有注入长期记忆。")
                 Text("本次应用系统提示词",style=MaterialTheme.typography.titleMedium)
                 if(resolved.systemInstruction.isEmpty())Text("原味模式没有应用系统提示词，记忆也不会发送。")
                 else SelectionContainer {Text(resolved.systemInstruction,Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,MaterialTheme.shapes.medium).padding(16.dp))}

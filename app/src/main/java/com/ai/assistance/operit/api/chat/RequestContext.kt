@@ -27,7 +27,8 @@ object RequestContext {
     random:java.util.Random=java.util.Random(),
     plannerEntries:List<PlannerEntry> = emptyList(),cycleRecords:List<CycleRecord> = emptyList(),
     presets:List<PresetEntry> = emptyList(),context:PrivateChatContext=PrivateChatContextJson.decode(chat.privateContextJson),
-    currentQuote:MessageQuoteSnapshot?=null, timeAware: Boolean = false):Resolved {
+    currentQuote:MessageQuoteSnapshot?=null, timeAware: Boolean = false,
+    coreSnapshot: CoreSnapshot? = null, memoryTokenBudget: Int = if (coreSnapshot == null) 600 else coreSnapshot.limits.daily):Resolved {
         if(role.scope()!=scope || chat.roleId!=role.id || history.any { it.chatId!=chat.id }) throw ChatFailure("ACCESS")
         if(presets.any {it.roleId!=scope.roleId || it.spaceId!=scope.spaceId})throw ChatFailure("ACCESS")
         require((text.isNotBlank()||currentImage!=null||currentMaterial!=null||currentSticker!=null) && text.length<=12000)
@@ -64,6 +65,7 @@ object RequestContext {
         if(payloadIds.indices.any {a->payloadIds.indices.any {b->a<b&&payloadIds[a].intersect(payloadIds[b]).isNotEmpty()}})throw ChatFailure("ACCESS")
         val timeline = PrivateTimeline(chat.id, history, context)
         val raw=role.isRaw()
+        val coreText = if (raw || coreSnapshot == null) "" else coreSnapshot.prompt(scope, chat.id, memoryTokenBudget)
         // 宏解析上下文：角色人设、开场白、世界书注入与用户输入在进入提示前统一替换；残缺或未知宏保持原样。
         val macros={value:String->Macros.resolve(value,role.name,role.selfName(),now,deviceZone,chat.id,random)}
         val greeting=if(raw||chat.openingMessage.isEmpty()) emptyList() else listOf(PromptTurn("assistant",macros(chat.openingMessage)))
@@ -118,7 +120,8 @@ object RequestContext {
             val worldbook = Worldbook.select(scope, chat, visible, recallText.takeLast(12000), entries, raw, random = loreRandom)
             fun lore(value: String) = Macros.resolve(value, role.name, role.selfName(), now, deviceZone, chat.id, loreRandom)
             val query = (visible.takeLast(6).map { it.content } + recallText).joinToString("\n").takeLast(Memories.RECALL_QUERY_LIMIT)
-            val selected = Memories.select(scope, memories, raw, query = query, now = now, recall = context.settings.memoryRecall)
+            val selected = Memories.select(scope, memories, raw, query = query, now = now, recall = context.settings.memoryRecall,
+                core = coreText, tokenBudget = memoryTokenBudget)
             val instructions = buildString {
                 append(presetBefore)
                 append(lore(worldbook.beforeInstruction))

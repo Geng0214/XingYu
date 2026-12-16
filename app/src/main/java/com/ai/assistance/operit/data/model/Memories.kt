@@ -141,10 +141,11 @@ object Memories {
     }
 
     fun select(scope:RoleAccessScope,entries:List<MemoryEntry>,raw:Boolean=false,query:String="",now:Long=System.currentTimeMillis(),
-        recall: MemoryRecall = MemoryRecall()):MemorySelection {
+        recall: MemoryRecall = MemoryRecall(), core: String = "", tokenBudget: Int = 600):MemorySelection {
         if(entries.any {it.scope()!=scope})throw ChatFailure("ACCESS")
         require(entries.size<=MAX_ENTRIES&&entries.map {it.id}.distinct().size==entries.size)
-        val text=StringBuilder();val decisions=mutableListOf<MemoryDecision>()
+        val text=StringBuilder(if(raw) "" else core);val decisions=mutableListOf<MemoryDecision>()
+        var hasFacts = false
         data class Scored(val entry:MemoryEntry,val score:Int)
         val queryVector by lazy(LazyThreadSafetyMode.NONE) {vector(query)}
         entries.map {entry->
@@ -159,7 +160,8 @@ object Memories {
             .sortedWith(compareByDescending<Scored>{it.entry.recallMode=="always"}.thenByDescending {it.score}.thenByDescending {it.entry.priority}.thenByDescending {it.entry.updatedAt}.thenBy {it.entry.id}).forEach {(entry,score)->
             validateStored(entry)
             val block="\n\n【${label(entry.kind)} · ${entry.title}】\n${entry.content}"
-            val cost=block.length+if(text.isEmpty())HEADER.length else 0
+            val addition = if (hasFacts) block else HEADER + block
+            val cost=addition.length
             val reason=when {
                 raw->"raw_mode"
                 entry.forgottenAt!=null->"forgotten"
@@ -168,9 +170,10 @@ object Memories {
                 recall.days > 0 && entry.createdAt < now - recall.days * 86_400_000L -> "outside_window"
                 entry.recallMode=="auto"&&score<recall.matchPercent->"no_match"
                 text.length+cost>BUDGET->"budget"
+                CoreSnapshot.estimate(text.toString() + addition)>tokenBudget->"budget"
                 else->"included"
             }
-            if(reason=="included"){if(text.isEmpty())text.append(HEADER);text.append(block)}
+            if(reason=="included"){text.append(addition);hasFacts=true}
             decisions+=MemoryDecision(entry.id,entry.version,entry.title,entry.kind,reason,if(reason=="included")cost else 0,score)
         }
         return MemorySelection(text.toString(),decisions.toList(),text.length)

@@ -61,7 +61,8 @@ class ProactiveRepository(private val db:AppDatabase) {
 
     internal suspend fun prepare(
         setting: ProactiveRoleSetting, globalDailyLimit: Int, now: Long, zone: ZoneId,
-        surface: ContactSurface, options: ContactOptions, authorized: (ModelConfigData) -> Boolean
+        surface: ContactSurface, options: ContactOptions,
+        core: CoreSnapshot? = null, authorized: (ModelConfigData) -> Boolean
     ): Prepared = db.withTransaction {
         val current=db.proactive().setting(setting.roleId,setting.spaceId)?:throw ChatFailure("PROACTIVE_CONFIG")
         if(current!=setting)throw ChatFailure("PROACTIVE_CONFIG")
@@ -82,7 +83,7 @@ class ProactiveRepository(private val db:AppDatabase) {
         val resolved=RequestContext.resolve(scope,db.chatIdentity(role),chat,history,trigger,db.worldbook().read(scope.roleId,scope.spaceId),
             db.relationships().read(scope.roleId,scope.spaceId), includeVisuals=false,
             memories=db.memories().read(scope.roleId,scope.spaceId),environmentProfile=db.environment().profile(scope.roleId,scope.spaceId),now=now,deviceZone=zone,
-            plannerEntries=db.planner().readPlanner(scope.roleId,scope.spaceId),cycleRecords=db.planner().readCycles(scope.roleId,scope.spaceId))
+            plannerEntries=db.planner().readPlanner(scope.roleId,scope.spaceId),cycleRecords=db.planner().readCycles(scope.roleId,scope.spaceId),coreSnapshot=core)
         val requestId=UUID.randomUUID().toString();val assistantId=UUID.randomUUID().toString()
         val snapshot=RequestSnapshot(requestId,chat.id,assistantId,role.copy(),config.copy(),resolved.turns.toList(),scope,emptyList(),resolved.worldbook,
             resolved.relationships,resolved.memories,resolved.environment,resolved.planner,ProactiveMessages.MAX_OUTPUT_TOKENS)

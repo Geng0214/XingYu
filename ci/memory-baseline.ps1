@@ -11,7 +11,7 @@ foreach ($suite in $suites) {
     $tasks += @('--tests', "*.$suite")
 }
 if ($Device) {
-    $classes = @('CoreNotesAndroidTest', 'MemoryAndroidTest', 'BackupAndroidTest', 'MigrationAndroidTest', 'PlannerAndroidTest', 'ProactiveContactAndroidTest') |
+    $classes = @('CoreNotesUiTest', 'CoreNotesAndroidTest', 'MemoryAndroidTest', 'BackupAndroidTest', 'MigrationAndroidTest', 'PlannerAndroidTest', 'ProactiveContactAndroidTest') |
         ForEach-Object { "com.ai.assistance.operit.$_" }
     $tasks += @(':app:connectedDebugAndroidTest', "-Pandroid.testInstrumentationRunnerArguments.class=$($classes -join ',')")
 }

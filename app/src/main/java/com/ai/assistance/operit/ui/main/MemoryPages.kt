@@ -105,7 +105,7 @@ import java.util.Date
         MemorySurface(original.kind.label, role.name, { if (!state.working) document = null }, state.memoryError) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if (shared) "此档案对所有角色和空间共享。只写你愿意公开给所有角色的内容。" else "仅此角色可用。用空行分隔条目，超过请求预算的整段不会发送。")
-                OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth(), minLines = 8, enabled = !state.working,
+                OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth(), minLines = 6, maxLines = 10, enabled = !state.working,
                     label = { Text("Markdown 笔记") }, isError = length > original.limit,
                     supportingText = { Text("$length / ${original.limit} 字符" + if (length > original.limit) "，请合并或删除旧条目" else "") })
                 Text("末尾追加的文字在刷新快照或自动摘要完成后生效。改写或清空会永久删除原内容，不留备份。")
@@ -113,11 +113,13 @@ import java.util.Date
                     Checkbox(agreed, { agreed = it })
                     Text("允许所有角色读取这份共享档案")
                 }
-                Button(enabled = !state.working && value != original.text && length <= original.limit &&
+            }
+            // 长文和软键盘会挤出滚动区内的按钮，固定操作区以便随时查看是否允许保存。
+            Button(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                enabled = !state.working && value != original.text && length <= original.limit &&
                     (!shared || value.isBlank() || agreed), onClick = {
                     if (value.startsWith(original.text)) save() else confirming = true
                 }) { Text("保存笔记") }
-            }
         }
         if (confirming) AlertDialog(
             onDismissRequest = { confirming = false },
